@@ -16,7 +16,7 @@ Independent, local-first desktop utility suite for macOS and Linux (ARM64 and x8
 
 - `crates/core` (`ldu-core`): portable, toolkit-free. Registry (stable IDs, six MVP utilities), runtime lifecycle (lazy start, cancellation, cleanup), versioned settings store.
 - `apps/desktop/src-tauri` (`ldu-desktop`): Tauri 2 host. OS paths, session/capability detection, typed IPC, menu/menu bar, local event log. `measurement` feature is test-only.
-- `apps/desktop/ui`: bundled React + TypeScript + Tailwind dashboard.
+- `apps/desktop/ui`: bundled React + TypeScript + Tailwind dashboard. Fluent 2 shell modeled on upstream Settings; custom components in `controls.tsx`/`layout.tsx`, tokens in `style.css` (no raw colors or sizes in components), icons in `icon-paths.ts` (Fluent System Icons, MIT; add glyphs only as needed). No component libraries. See [design record](docs/design/DESIGN.md).
 - `prototypes/`: Stage 0 probes, excluded from the workspace. Do not extend.
 - Docs: [ARCHITECTURE](docs/architecture/ARCHITECTURE.md), [ADRs](docs/architecture/adr/), [DECISIONS](docs/DECISIONS.md), [THREAT_MODEL](docs/security/THREAT_MODEL.md), [PERFORMANCE_BUDGETS](docs/PERFORMANCE_BUDGETS.md), [feasibility](docs/discovery/UTILITY_FEASIBILITY_MATRIX.md).
 
@@ -46,7 +46,7 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
-As relevant: `scripts/verify-macos-webview.py` (real WKWebView), `scripts/measure-macos.py` (budgets), `scripts/security-checks.sh` (OSV, cargo-deny, licenses, Gitleaks, SPDX; nonzero while the GLib gate is open). Never claim an unexecuted check passed. Label evidence as native hardware, VM desktop, container, cross-build or CI.
+As relevant: `npm run test:visual` in `apps/desktop` (Playwright Chromium + WebKit visual regression, axe, keyboard; `test:visual:update` after intended UI changes), `scripts/verify-macos-webview.py` (real WKWebView), `scripts/linux-container-smoke.sh` (WebKitGTK under Xvfb, container evidence only), `scripts/measure-macos.py` (budgets), `scripts/security-checks.sh` (OSV, cargo-deny, licenses, Gitleaks, SPDX; nonzero while the GLib gate is open). Never claim an unexecuted check passed. Label evidence as native hardware, VM desktop, container, cross-build or CI.
 
 ## Conventions
 

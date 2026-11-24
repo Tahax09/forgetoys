@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: MIT
+import { type RefObject, useState } from "react";
+import {
+  type Route,
+  type SearchEntry,
+  capabilityTone,
+  plannedGroups,
+  settingId,
+  utilityIcons,
+} from "./catalog";
+import { Badge, ComboBox, Icon, InfoBar, MenuButton, ShortcutControl, ShortcutDialog, ToggleSwitch } from "./controls";
+import { Panel, SettingsCard, SettingsGroup } from "./layout";
+import {
+  type Appearance,
+  type Capability,
+  type Snapshot,
+  type Utility,
+  type UtilityId,
+  capabilityNames,
+  capabilityStatus,
+  stateNames,
+  storageNames,
+} from "./model";
+import type { Platform } from "./platform";
+
+export interface PageProps {
+  snapshot: Snapshot;
+  platform: Platform;
+  busy: boolean;
+  heading: RefObject<HTMLHeadingElement | null>;
+  navigate: (route: Route, target?: string) => void;
+  setUtility: (id: UtilityId, enabled: boolean) => void;
+  setAppearance: (appearance: Appearance) => void;
+  setMenuBar: (enabled: boolean) => void;
+  refresh: () => void;
+}
+
+const sessionNames: Record<Snapshot["session"], string> = {
+  "mac-os": "macOS",
+  x11: "X11",
+  wayland: "Wayland",
+  unknown: "Unknown desktop session",
+};
+
+function Title({ heading, children }: { heading: PageProps["heading"]; children: string }) {
+  return <h1 ref={heading} tabIndex={-1} className="t-title page-header">{children}</h1>;
+}
+
+function CapabilityBadge({ snapshot, capability }: { snapshot: Snapshot; capability: Capability }) {
+  const status = capabilityStatus(snapshot, capability);
+  const look = capabilityTone[status.state];
+  return <Badge tone={look.tone} icon={look.icon}>{stateNames[status.state]}</Badge>;
+}
+
+function PlannedBadge({ stage }: { stage: number }) {
+  return <Badge tone="attention" icon="clock-regular">Planned · Stage {stage}</Badge>;
+}
+
+export function DashboardPage({ snapshot, heading, navigate, setUtility, busy }: PageProps) {
+  const [sort, setSort] = useState<"name" | "status">("name");
+  const utilities = [...snapshot.utilities].sort((a, b) => sort === "status"
+    ? Number(snapshot.settings.utilities[b.id]) - Number(snapshot.settings.utilities[a.id]) || a.name.localeCompare(b.name)
+    : a.name.localeCompare(b.name));
+  return (
+    <div className="page">
+      <Title heading={heading}>Dashboard</Title>
+      <div className="mb-4">
+        <InfoBar title="Foundation build">
+          All six utilities are registered. None is implemented yet, so turning one on only saves your preference.
+        </InfoBar>
+      </div>
+      <div className="dash-grid">
+        <div className="flex flex-col gap-4">
+          <Panel title="Quick access">
+            <p className="panel-empty">No actions to show. Actions appear here when an enabled utility is implemented.</p>
+          </Panel>
+          <Panel title="Shortcuts overview">
+            <p className="panel-empty">No shortcuts to show. Global shortcuts are not available in this build.</p>
+          </Panel>
+        </div>
+        <Panel title="Utilities" action={
+          <MenuButton label="Sort utilities" icon="arrowSort-regular" value={sort} onChange={setSort}
+            options={[{ value: "name", label: "Alphabetical" }, { value: "status", label: "By status" }]} />
+        }>
+          <ul className="module-list">
+            {utilities.map((utility) => (
+              <li key={utility.id} className="module-row">
+                <button type="button" className="module-link focus-inset" onClick={() => navigate(utility.id)}>
+                  <Icon name={utilityIcons[utility.id]} className="icon icon-20 module-tile" />
+                  <span className="name">{utility.name}</span>
+                  <span className="t-caption t-secondary">Planned</span>
+                </button>
+                <ToggleSwitch checked={snapshot.settings.utilities[utility.id]} stateText={false} label={`Enable ${utility.name}`}
+                  disabled={busy || !snapshot.settings_writable} onChange={(on) => setUtility(utility.id, on)} />
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+const themeOptions: { value: Appearance; label: string }[] = [
+  { value: "system", label: "Use system setting" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+export function GeneralPage({ snapshot, heading, busy, setAppearance, setMenuBar }: PageProps) {
+  const menu = capabilityStatus(snapshot, "menu-bar");
+  const readOnly = !snapshot.settings_writable;
+  const storageTone = readOnly ? "critical" : snapshot.storage === "recovered" ? "caution" : "success";
+  return (
+    <div className="page">
+      <Title heading={heading}>General</Title>
+      <SettingsGroup header="Version">
+        <SettingsCard icon="info-regular" header="Local Desktop Utilities"
+          description={`Version ${snapshot.version} · ${snapshot.arch}. Updates come from your package manager. The app never checks online.`}>
+          <Badge tone="neutral" icon="shieldCheckmark-regular">Offline</Badge>
+        </SettingsCard>
+      </SettingsGroup>
+      <SettingsGroup header="Appearance & behavior">
+        <SettingsCard id={settingId("general", "theme")} icon="paintBrush-regular" headerId="theme-header" header="App theme"
+          description="Select which app theme to display">
+          <ComboBox labelledBy="theme-header" value={snapshot.settings.appearance} options={themeOptions}
+            disabled={busy || readOnly} onChange={setAppearance} />
+        </SettingsCard>
+        <SettingsCard id={settingId("general", "menu-bar")} icon="window-regular" headerId="menu-header"
+          header={snapshot.session === "mac-os" ? "Show menu bar item" : "Menu bar item"} description={menu.detail}>
+          {snapshot.session === "mac-os" && menu.state !== "unsupported"
+            ? <ToggleSwitch labelledBy="menu-header" checked={snapshot.settings.menu_bar} disabled={busy || readOnly} onChange={setMenuBar} />
+            : <CapabilityBadge snapshot={snapshot} capability="menu-bar" />}
+        </SettingsCard>
+      </SettingsGroup>
+      <SettingsGroup header="Settings storage">
+        <SettingsCard id={settingId("general", "storage")} icon="save-regular" header="Settings file"
+          description={`${storageNames[snapshot.storage]}. Settings are stored only on this device.`}>
+          <Badge tone={storageTone} icon={readOnly ? "lockClosed-filled" : storageTone === "caution" ? "warning-filled" : "checkmarkCircle-filled"}>
+            {readOnly ? "Read-only" : snapshot.storage === "recovered" ? "Recovered" : "Writable"}
+          </Badge>
+        </SettingsCard>
+      </SettingsGroup>
+      <SettingsGroup header="Privacy">
+        <SettingsCard icon="shieldCheckmark-regular" header="Diagnostic data"
+          description="Nothing is collected or sent. A small local event log records event types only, never content.">
+          <Badge tone="success" icon="checkmarkCircle-filled">None collected</Badge>
+        </SettingsCard>
+      </SettingsGroup>
+    </div>
+  );
+}
+
+export function DiagnosticsPage({ snapshot, heading, busy, refresh }: PageProps) {
+  return (
+    <div className="page">
+      <Title heading={heading}>Diagnostics</Title>
+      <SettingsGroup header="Desktop host" action={<button type="button" className="btn" aria-disabled={busy} onClick={() => { if (!busy) refresh(); }}>Refresh</button>}>
+        <dl className="details">
+          <div><dt>Version</dt><dd>{snapshot.version}</dd></div>
+          <div><dt>Architecture</dt><dd>{snapshot.arch}</dd></div>
+          <div><dt>Session</dt><dd>{sessionNames[snapshot.session]}</dd></div>
+          <div><dt>Settings format</dt><dd>{snapshot.settings.version}</dd></div>
+          <div><dt>Storage</dt><dd>{storageNames[snapshot.storage]}</dd></div>
+          <div><dt>Local event log</dt><dd>{snapshot.logging_active ? "Active" : "Unavailable"}</dd></div>
+          <div><dt>Menu bar item</dt><dd>{snapshot.menu_bar_active ? "Active" : "Inactive"}</dd></div>
+        </dl>
+      </SettingsGroup>
+      <SettingsGroup header="Capabilities">
+        {(Object.keys(capabilityNames) as Capability[]).map((capability) => (
+          <SettingsCard key={capability} header={capabilityNames[capability]} description={capabilityStatus(snapshot, capability).detail}>
+            <CapabilityBadge snapshot={snapshot} capability={capability} />
+          </SettingsCard>
+        ))}
+      </SettingsGroup>
+    </div>
+  );
+}
+
+export function UtilityPage({ snapshot, heading, busy, platform, setUtility, utility }: PageProps & { utility: Utility }) {
+  const [editing, setEditing] = useState<{ capability: Capability; opener: HTMLElement }>();
+  const enabled = snapshot.settings.utilities[utility.id];
+  const capabilities = [...utility.required.map((c) => [c, true] as const), ...utility.optional.map((c) => [c, false] as const)];
+  const editingStatus = editing && capabilityStatus(snapshot, editing.capability);
+  return (
+    <div className="page">
+      <Title heading={heading}>{utility.name}</Title>
+      <div className="page-head">
+        <span className="hero" aria-hidden="true"><Icon name={utilityIcons[utility.id]} /></span>
+        <div>
+          <p className="t-secondary m-0">{utility.description}</p>
+          <div className="page-badges">
+            <PlannedBadge stage={utility.implementation_stage} />
+            {utility.id === "color-picker" && <Badge tone="neutral" icon="color-regular">Color math · Stage 2</Badge>}
+          </div>
+        </div>
+      </div>
+      <SettingsGroup>
+        <SettingsCard icon={utilityIcons[utility.id]} headerId={`${utility.id}-enable`} header={`Enable ${utility.name}`}>
+          <ToggleSwitch labelledBy={`${utility.id}-enable`} checked={enabled} disabled={busy || !snapshot.settings_writable}
+            onChange={(on) => setUtility(utility.id, on)} />
+        </SettingsCard>
+      </SettingsGroup>
+      <div className="mt-2">
+        <InfoBar title="Not implemented yet">
+          {utility.name} is planned for Stage {utility.implementation_stage}. Turning it on saves your preference. Nothing runs in the background.
+        </InfoBar>
+      </div>
+      <SettingsGroup header="Requirements">
+        {capabilities.map(([capability, required]) => (
+          <SettingsCard key={capability} header={`${capabilityNames[capability]}${required ? "" : " (optional)"}`}
+            description={capabilityStatus(snapshot, capability).detail}>
+            <CapabilityBadge snapshot={snapshot} capability={capability} />
+          </SettingsCard>
+        ))}
+      </SettingsGroup>
+      {plannedGroups[utility.id].map((group) => (
+        <SettingsGroup key={group.header} header={group.header}>
+          {group.settings.map((setting) => {
+            const headerId = `${utility.id}-${setting.key}`;
+            const control = setting.control;
+            return (
+              <SettingsCard key={setting.key} id={settingId(utility.id, setting.key)} icon={setting.icon} headerId={headerId}
+                header={setting.header} description={setting.description}>
+                <PlannedBadge stage={utility.implementation_stage} />
+                {control.kind === "toggle" && <ToggleSwitch labelledBy={headerId} checked={control.on} disabled />}
+                {control.kind === "select" && <ComboBox labelledBy={headerId} disabled value="planned" options={[{ value: "planned", label: control.value }]} />}
+                {control.kind === "text" && <span className="card-value">{control.value}</span>}
+                {control.kind === "shortcut" && <ShortcutControl platform={platform} labelledBy={headerId} onEdit={(opener) => setEditing({ capability: control.capability, opener })} />}
+              </SettingsCard>
+            );
+          })}
+        </SettingsGroup>
+      ))}
+      {editing && editingStatus && (
+        <ShortcutDialog platform={platform} available={editingStatus.state === "available"} opener={editing.opener}
+          reason={`${capabilityNames[editing.capability]}: ${stateNames[editingStatus.state]}. ${editingStatus.detail} Shortcuts can be saved once ${utility.name} is implemented and this capability is available.`}
+          onClose={() => setEditing(undefined)} />
+      )}
+    </div>
+  );
+}
+
+export function SearchResultsPage({ heading, navigate, query, results }: PageProps & { query: string; results: SearchEntry[] }) {
+  return (
+    <div className="page">
+      <h1 ref={heading} tabIndex={-1} className="t-title page-header">Results for “{query}”</h1>
+      {results.length === 0
+        ? <p className="t-secondary">No results found.</p>
+        : <div className="group-cards">
+          {results.map((entry) => (
+            <button key={`${entry.route}-${entry.target ?? ""}`} type="button" className="card is-clickable focus-inset text-left"
+              onClick={() => navigate(entry.route, entry.target)}>
+              <Icon name={entry.icon} className="icon card-icon" />
+              <span className="card-text"><span className="card-header block">{entry.header}</span><span className="card-description block">{entry.subtitle}</span></span>
+              <Icon name="chevronRight-regular" className="icon" />
+            </button>
+          ))}
+        </div>}
+    </div>
+  );
+}

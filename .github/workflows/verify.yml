@@ -50,6 +50,18 @@ jobs:
           npm run lint
           npm test
           npm run build
+      - name: Visual regression, accessibility and keyboard (Playwright)
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            npx playwright install chromium webkit
+            npm run test:visual
+          else
+            # Baselines are recorded per OS; Linux runs behavior and axe checks until Linux baselines exist.
+            npx playwright install --with-deps chromium webkit
+            npx playwright test --ignore-snapshots
+          fi
       - name: Verify Rust workspace
         run: |
           cargo fmt --all -- --check

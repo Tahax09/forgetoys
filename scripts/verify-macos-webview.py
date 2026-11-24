@@ -32,7 +32,7 @@ def main():
                         assert not settings["menu_bar"]
                         events = (root / "state/events.jsonl").read_text()
                         assert events.count("rejected-ipc") == 2
-                        print("WKWebView passed focus, native IPC, Color Picker, persisted settings, and tray checks.")
+                        print("Native WebView passed focus, native IPC, Color Picker, shortcut dialog, theme, CSP and persisted settings checks.")
                         return
                     time.sleep(0.15)
                 output.seek(0)

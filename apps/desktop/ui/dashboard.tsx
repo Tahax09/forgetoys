@@ -1,92 +1,132 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import {
-  type Appearance,
-  type Capability,
-  type DesktopBridge,
-  type Snapshot,
-  type Utility,
-  type UtilityId,
-  capabilityNames,
-  capabilityStatus,
-  describeError,
-  enabledCount,
-  stateNames,
-  storageNames,
-} from "./model";
+// SPDX-License-Identifier: MIT
+// Settings shell: title bar with search, NavigationView pane, page frame.
+// Pane modes follow the upstream ShellPage thresholds: expanded at 1008px and wider,
+// compact from 641px, hidden below that with an overlay toggle.
+import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type Route, type SearchEntry, categories, search, searchIndex, utilityIcons } from "./catalog";
+import { Icon, InfoBar, Tooltip } from "./controls";
+import type { IconName } from "./icon-paths";
+import { type Appearance, type DesktopBridge, type Snapshot, type UtilityId, describeError, storageNames } from "./model";
+import { DashboardPage, DiagnosticsPage, GeneralPage, type PageProps, SearchResultsPage, UtilityPage } from "./pages";
+import { type Platform, detectPlatform, isFindShortcut } from "./platform";
 
-type Route = "overview" | "settings" | "diagnostics" | UtilityId;
+type PaneMode = "open" | "compact" | "hidden";
 
-const glyphs: Record<Route, string> = {
-  overview: "▤",
-  settings: "⚙",
-  diagnostics: "≡",
-  "command-palette": "⌘",
-  "batch-rename": "Aa",
-  "image-resizer": "▣",
-  "text-transformations": "¶",
-  awake: "☼",
-  "color-picker": "◈",
-};
+const readWidthMode = (): PaneMode => window.innerWidth >= 1008 ? "open" : window.innerWidth >= 641 ? "compact" : "hidden";
 
-const sessionNames: Record<Snapshot["session"], string> = {
-  "mac-os": "macOS",
-  x11: "X11",
-  wayland: "Wayland",
-  unknown: "Unknown desktop session",
-};
-
-const appearances: Appearance[] = ["system", "light", "dark"];
-
-function Glyph({ page }: { page: Route }) {
-  return <span className="glyph" aria-hidden="true">{glyphs[page]}</span>;
+function useWidthMode(): PaneMode {
+  const read = readWidthMode;
+  const [mode, setMode] = useState<PaneMode>(read);
+  useEffect(() => {
+    const update = () => setMode(read());
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return mode;
 }
 
-function Preference({
-  checked, disabled, label, onChange,
-}: {
-  checked: boolean;
-  disabled: boolean;
-  label: string;
-  onChange: (checked: boolean) => void;
+const routeTitles: Record<"dashboard" | "general" | "diagnostics", { name: string; icon: IconName }> = {
+  dashboard: { name: "Dashboard", icon: "home-regular" },
+  general: { name: "General", icon: "settings-regular" },
+  diagnostics: { name: "Diagnostics", icon: "pulse-regular" },
+};
+
+function SearchBox({ entries, platform, onChoose, onSubmit }: {
+  entries: SearchEntry[];
+  platform: Platform;
+  onChoose: (entry: SearchEntry) => void;
+  onSubmit: (query: string, results: SearchEntry[]) => void;
 }) {
-  return (
-    <label className="preference">
-      <input type="checkbox" role="switch" aria-checked={checked} checked={checked} disabled={disabled}
-        onChange={(event) => onChange(event.currentTarget.checked)} />
-      <span>{label}</span>
-    </label>
-  );
-}
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const input = useRef<HTMLInputElement>(null);
+  const results = useMemo(() => search(entries, query), [entries, query]);
+  const shown = results.slice(0, 8);
+  const showAll = results.length > 0;
+  const count = shown.length + (showAll ? 1 : 0);
 
-function CapabilityList({ snapshot, capabilities }: { snapshot: Snapshot; capabilities: Capability[] }) {
+  useEffect(() => {
+    function find(event: KeyboardEvent) {
+      if (isFindShortcut(event, platform)) {
+        event.preventDefault();
+        input.current?.focus();
+        input.current?.select();
+      }
+    }
+    window.addEventListener("keydown", find);
+    return () => window.removeEventListener("keydown", find);
+  }, [platform]);
+
+  function finish(entry?: SearchEntry) {
+    setOpen(false);
+    setActive(-1);
+    if (entry) onChoose(entry);
+    else if (query.trim()) onSubmit(query.trim(), results);
+  }
+  function onKey(event: ReactKeyboardEvent) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) setOpen(true);
+      if (count === 0) return;
+      setActive((current) => event.key === "ArrowDown" ? (current + 1) % count : (current <= 0 ? count - 1 : current - 1));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      finish(active >= 0 && active < shown.length ? shown[active] : undefined);
+    } else if (event.key === "Escape") {
+      if (open) setOpen(false);
+      else setQuery("");
+      setActive(-1);
+    }
+  }
+
+  const expanded = open && query.trim().length > 0;
   return (
-    <ul className="capabilities">
-      {capabilities.map((capability) => {
-        const status = capabilityStatus(snapshot, capability);
-        return (
-          <li key={capability}>
-            <div>
-              <strong>{capabilityNames[capability]}</strong>
-              <p>{status.detail}</p>
+    <search className="searchbox">
+      <input ref={input} type="text" role="combobox" aria-label="Search utilities and settings" placeholder="Search utilities and settings"
+        aria-expanded={expanded} aria-controls="search-results" aria-autocomplete="list"
+        aria-activedescendant={expanded && active >= 0 ? `search-opt-${active}` : undefined}
+        value={query} onChange={(event) => { setQuery(event.currentTarget.value); setOpen(true); setActive(-1); }}
+        onKeyDown={onKey} onBlur={() => setOpen(false)} onFocus={() => setOpen(true)} spellCheck={false} autoComplete="off" />
+      <Icon name="search-regular" className="icon search-icon" />
+      {expanded && (
+        <div id="search-results" role="listbox" aria-label="Search suggestions" className="listbox">
+          {shown.map((entry, index) => (
+            // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard handled by the combobox input
+            <div key={`${entry.route}-${entry.target ?? ""}`} id={`search-opt-${index}`} role="option" tabIndex={-1} aria-selected={index === active}
+              className="option" data-active={index === active} onMouseDown={(event) => event.preventDefault()} onClick={() => finish(entry)}>
+              <Icon name={entry.icon} />
+              <span><span className="block">{entry.header}</span><span className="sub">{entry.subtitle}</span></span>
             </div>
-            <span className="tag" data-state={status.state}>{stateNames[status.state]}</span>
-          </li>
-        );
-      })}
-    </ul>
+          ))}
+          {showAll
+            // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard handled by the combobox input
+            ? <div id={`search-opt-${shown.length}`} role="option" tabIndex={-1} aria-selected={active === shown.length} className="option show-all justify-center"
+              data-active={active === shown.length} onMouseDown={(event) => event.preventDefault()} onClick={() => finish()}>Show all results</div>
+            : <div role="option" tabIndex={-1} aria-selected="false" aria-disabled="true" className="option justify-center">No results found</div>}
+        </div>
+      )}
+    </search>
   );
 }
 
-export function Dashboard({ bridge }: { bridge: DesktopBridge }) {
-  const [route, setRoute] = useState<Route>("overview");
+export function Dashboard({ bridge, initialRoute = "dashboard" }: { bridge: DesktopBridge; initialRoute?: Route }) {
+  const [route, setRoute] = useState<Route>(initialRoute);
+  const [target, setTarget] = useState<string>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [overlay, setOverlay] = useState(false);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [results, setResults] = useState<{ query: string; entries: SearchEntry[] }>({ query: "", entries: [] });
   const inFlight = useRef(false);
-  const previousRoute = useRef<Route>(route);
-  const main = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const first = useRef(true);
+  const width = useWidthMode();
+  const platform = detectPlatform(snapshot?.session);
+  const pane = overlay && width !== "open" ? "overlay" : width;
 
   const request = useCallback(async (work: () => Promise<Snapshot>, message = "") => {
     if (inFlight.current) return;
@@ -109,159 +149,126 @@ export function Dashboard({ bridge }: { bridge: DesktopBridge }) {
   useEffect(() => {
     document.documentElement.dataset.appearance = snapshot?.settings.appearance ?? "system";
   }, [snapshot?.settings.appearance]);
+  useEffect(() => { if (width === "open") setOverlay(false); }, [width]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on every navigation, including repeat searches
   useEffect(() => {
-    if (previousRoute.current !== route) {
+    if (first.current) { first.current = false; return; }
+    const element = target ? document.getElementById(target) : null;
+    if (element) {
+      element.scrollIntoView({ block: "center" });
+      element.dataset.target = "true";
+      element.focus();
+      const clear = () => { delete element.dataset.target; };
+      element.addEventListener("blur", clear, { once: true });
+    } else {
+      main.current?.scrollTo?.({ top: 0 });
       heading.current?.focus();
-      previousRoute.current = route;
     }
-  }, [route]);
+  }, [route, target, results]);
 
-  function navigate(page: Route) {
-    if (page === route) return;
-    setRoute(page);
+  const names = useMemo(() => Object.fromEntries((snapshot?.utilities ?? []).map((u) => [u.id, u.name])) as Record<UtilityId, string>, [snapshot?.utilities]);
+  const entries = useMemo(() => snapshot ? searchIndex(names) : [], [snapshot, names]);
+
+  function navigate(next: Route, nextTarget?: string) {
+    setOverlay(false);
+    setRoute(next);
+    setTarget(nextTarget);
   }
 
-  function nav(page: Route, title: string) {
-    return (
-      <button type="button" key={page} className="nav-item"
-        aria-current={route === page ? "page" : undefined} onClick={() => navigate(page)}>
-        <Glyph page={page} /><span>{title}</span>
+  function item(page: Route, name: string, icon: IconName, depth = 0) {
+    const compact = pane === "compact";
+    const button = (
+      <button type="button" className="nav-item focus-inset" data-depth={compact ? 0 : depth}
+        aria-current={route === page ? "page" : undefined} aria-label={compact ? name : undefined} onClick={() => navigate(page)}>
+        <Icon name={icon} />{!compact && <span className="label">{name}</span>}
       </button>
     );
+    return <li key={page}>{compact ? <Tooltip content={name}>{button}</Tooltip> : button}</li>;
   }
 
-  function toggle(utility: Utility, checked: boolean) {
-    void request(() => bridge.setUtility(utility.id, checked), "Utility preference saved.");
-  }
+  const props: PageProps | undefined = snapshot && {
+    snapshot, platform, busy, heading, navigate,
+    setUtility: (id, enabled) => void request(() => bridge.setUtility(id, enabled), `${names[id]} preference saved.`),
+    setAppearance: (appearance: Appearance) => void request(() => bridge.setAppearance(appearance), "Theme saved."),
+    setMenuBar: (enabled) => void request(() => bridge.setMenuBar(enabled), "Menu bar preference saved."),
+    refresh: () => void request(() => bridge.snapshot(), "Diagnostics refreshed."),
+  };
+  const utility = snapshot?.utilities.find((candidate) => candidate.id === route);
 
-  const selected = snapshot?.utilities.find((utility) => utility.id === route);
-  const title = selected?.name ?? ({ overview: "Overview", settings: "General settings", diagnostics: "Diagnostics" }[route as "overview" | "settings" | "diagnostics"] ?? "Utility");
-  let panel: ReactNode;
-
-  if (!snapshot) {
-    panel = <div className="surface empty">
-      <p>{busy ? "Loading desktop settings…" : "Desktop settings are unavailable."}</p>
-      {!busy && <button type="button" className="action" onClick={() => void request(() => bridge.snapshot())}>Retry</button>}
-    </div>;
-  } else if (selected) {
-    panel = <>
-      <section className="surface utility-settings" aria-labelledby="utility-preference">
-        <div>
-          <h2 id="utility-preference">Utility preference</h2>
-          <p>Implementation is planned for Stage {selected.implementation_stage}. Saving this preference starts no utility.</p>
-          {selected.id === "color-picker" && <p>Manual entry is the fallback when native sampling is unavailable.</p>}
-        </div>
-        <Preference label="Enable preference" checked={snapshot.settings.utilities[selected.id]}
-          disabled={!snapshot.settings_writable} onChange={(checked) => toggle(selected, checked)} />
-      </section>
-      <h2 className="section-heading">Capabilities</h2>
-      <CapabilityList snapshot={snapshot} capabilities={[...selected.required, ...selected.optional]} />
-    </>;
-  } else if (route === "settings") {
-    const menu = capabilityStatus(snapshot, "menu-bar");
-    panel = <div className="stack">
-      <section className="surface settings-section">
-        <fieldset disabled={!snapshot.settings_writable}>
-          <legend>Appearance</legend>
-          <p>Choose the dashboard color scheme.</p>
-          <div className="radio-group">
-            {appearances.map((appearance) => (
-              <label key={appearance}>
-                <input type="radio" name="appearance" value={appearance}
-                  checked={snapshot.settings.appearance === appearance}
-                  onChange={() => void request(() => bridge.setAppearance(appearance), "Appearance saved.")} />
-                <span>{appearance === "system" ? "System" : appearance === "light" ? "Light" : "Dark"}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      </section>
-      <section className="surface utility-settings" aria-labelledby="menu-heading">
-        <div><h2 id="menu-heading">Menu bar</h2><p>{menu.detail}</p></div>
-        <Preference label="Show menu bar item" checked={snapshot.settings.menu_bar}
-          disabled={!snapshot.settings_writable || menu.state === "unsupported"}
-          onChange={(enabled) => void request(() => bridge.setMenuBar(enabled), "Menu bar preference saved.")} />
-      </section>
-    </div>;
-  } else if (route === "diagnostics") {
-    panel = <>
-      <section className="surface settings-section" aria-labelledby="host-status">
-        <div className="section-line">
-          <h2 id="host-status">Desktop host</h2>
-          <button type="button" className="action" aria-disabled={busy}
-            onClick={() => void request(() => bridge.snapshot(), "Diagnostics refreshed.")}>Refresh</button>
-        </div>
-        <dl className="details">
-          <div><dt>Version</dt><dd>{snapshot.version}</dd></div>
-          <div><dt>Architecture</dt><dd>{snapshot.arch}</dd></div>
-          <div><dt>Session</dt><dd>{sessionNames[snapshot.session]}</dd></div>
-          <div><dt>Settings format</dt><dd>{snapshot.settings.version}</dd></div>
-          <div><dt>Storage</dt><dd>{storageNames[snapshot.storage]}</dd></div>
-          <div><dt>Local event log</dt><dd>{snapshot.logging_active ? "Active" : "Unavailable"}</dd></div>
-          <div><dt>Menu bar</dt><dd>{snapshot.menu_bar_active ? "Active" : "Inactive"}</dd></div>
-        </dl>
-      </section>
-      <h2 className="section-heading">Capabilities</h2>
-      <CapabilityList snapshot={snapshot} capabilities={Object.keys(capabilityNames) as Capability[]} />
-    </>;
-  } else {
-    panel = <>
-      <div className="summary">
-        <div className="surface metric"><span>Registered utilities</span><strong>{snapshot.utilities.length}</strong></div>
-        <div className="surface metric"><span>Enabled preferences</span><strong>{enabledCount(snapshot)}</strong></div>
-        <div className="surface metric"><span>Desktop session</span><strong className="session-value">{sessionNames[snapshot.session]}</strong></div>
+  let page = null;
+  if (!props) {
+    page = (
+      <div className="page">
+        <h1 ref={heading} tabIndex={-1} className="t-title page-header">{busy ? "Loading settings…" : "Settings unavailable"}</h1>
+        {!busy && <button type="button" className="btn" onClick={() => void request(() => bridge.snapshot())}>Retry</button>}
       </div>
-      <div className="section-line utility-heading"><h2>Utilities</h2><span>Planned</span></div>
-      <ul className="utility-list">
-        {snapshot.utilities.map((utility) => (
-          <li key={utility.id}>
-            <button className="utility-link" type="button" onClick={() => navigate(utility.id)}>
-              <Glyph page={utility.id} />
-              <span><strong>{utility.name}</strong><small>{utility.description}</small></span>
-            </button>
-            <Preference label={`Enable ${utility.name} preference`} checked={snapshot.settings.utilities[utility.id]}
-              disabled={!snapshot.settings_writable} onChange={(checked) => toggle(utility, checked)} />
-          </li>
-        ))}
-      </ul>
-    </>;
-  }
+    );
+  } else if (utility) page = <UtilityPage key={utility.id} {...props} utility={utility} />;
+  else if (route === "general") page = <GeneralPage {...props} />;
+  else if (route === "diagnostics") page = <DiagnosticsPage {...props} />;
+  else if (route === "search") page = <SearchResultsPage {...props} query={results.query} results={results.entries} />;
+  else page = <DashboardPage {...props} />;
 
   return (
-    <div className="shell min-h-screen">
-      {/* Keep the document URL stable for the narrowly scoped IPC origin guard. */}
-      <button type="button" className="skip" onClick={() => main.current?.focus()}>Skip to main content</button>
-      <aside className="sidebar">
-        <div className="identity"><span className="mark" aria-hidden="true"><i /><i /><i /><i /></span><strong>Local Desktop <br />Utilities</strong></div>
-        <nav aria-label="Dashboard navigation">
-          <div className="nav-group">{nav("overview", "Overview")}</div>
-          <div className="nav-group">
-            <p className="nav-label">Utilities</p>
-            {snapshot?.utilities.map((utility) => nav(utility.id, utility.name))}
-          </div>
-          <div className="nav-group">
-            <p className="nav-label">Application</p>
-            {nav("settings", "General settings")}
-            {nav("diagnostics", "Diagnostics")}
-          </div>
-        </nav>
-        {snapshot && <div className="sidebar-footer"><span>Local workspace</span><span>v{snapshot.version}</span></div>}
-      </aside>
-      <main className="main" id="main" tabIndex={-1} ref={main}>
-        <div className="content">
-          <header className="page-heading">
-            <h1 ref={heading} tabIndex={-1}>{title}</h1>
-            <p>{selected?.description ?? (route === "overview"
-              ? "Manage utility preferences and check desktop capabilities."
-              : route === "settings" ? "Manage the dashboard and its native entry points."
-              : "Inspect the host, settings storage and capability status.")}</p>
-          </header>
-          {error && <p className="feedback error" role="alert">{error}</p>}
-          {snapshot && !snapshot.settings_writable && <p className="feedback warning" role="status">{storageNames[snapshot.storage]}</p>}
-          <div className="sr-only" role="status" aria-live="polite">{notice}</div>
-          {panel}
+    <div className="shell">
+      <button type="button" className="btn skip" onClick={() => main.current?.focus()}>Skip to main content</button>
+      <header className="titlebar">
+        <div className="brand">
+          {width !== "open" && (
+            <Tooltip content={overlay ? "Close navigation" : "Open navigation"}>
+              <button type="button" className="btn btn-subtle btn-icon" aria-label="Navigation" aria-expanded={pane === "overlay"}
+                aria-controls="navigation" onClick={() => setOverlay(!overlay)}>
+                <Icon name="navigation-regular" />
+              </button>
+            </Tooltip>
+          )}
+          <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span>
+          <span className="brand-name">Local Desktop Utilities</span>
         </div>
-      </main>
+        {snapshot && <SearchBox entries={entries} platform={platform}
+          onChoose={(entry) => navigate(entry.route, entry.target)}
+          onSubmit={(query, found) => { setResults({ query, entries: found }); navigate("search"); }} />}
+      </header>
+      <div className="body">
+        <nav id="navigation" className="nav" data-mode={pane} aria-label="Main"
+          onKeyDown={(event) => { if (event.key === "Escape" && pane === "overlay") setOverlay(false); }}>
+          <ul>
+            {item("dashboard", routeTitles.dashboard.name, routeTitles.dashboard.icon)}
+            {item("general", routeTitles.general.name, routeTitles.general.icon)}
+          </ul>
+          <hr className="nav-sep" />
+          <ul>
+            {snapshot && categories.map((category) => {
+              const members = category.utilities.map((id) => snapshot.utilities.find((u) => u.id === id)).filter((u) => u !== undefined);
+              if (pane === "compact") return members.map((u) => item(u.id, u.name, utilityIcons[u.id]));
+              const expanded = !collapsed[category.id];
+              return (
+                <li key={category.id}>
+                  <button type="button" className="nav-item focus-inset" aria-expanded={expanded} aria-controls={`nav-${category.id}`}
+                    onClick={() => setCollapsed({ ...collapsed, [category.id]: expanded })}>
+                    <Icon name={category.icon} /><span className="label">{category.name}</span>
+                    <Icon name="chevronDown-regular" className="icon chevron" />
+                  </button>
+                  {expanded && <ul id={`nav-${category.id}`}>{members.map((u) => item(u.id, u.name, utilityIcons[u.id], 1))}</ul>}
+                </li>
+              );
+            })}
+          </ul>
+          <ul className="nav-footer">
+            {item("diagnostics", routeTitles.diagnostics.name, routeTitles.diagnostics.icon)}
+          </ul>
+        </nav>
+        <main ref={main} id="main" className="content" tabIndex={-1}>
+          {(error || (snapshot && !snapshot.settings_writable)) && (
+            <div className="page pb-0 mb-4 flex flex-col gap-2">
+              {error && <InfoBar tone="critical" title="Error" role="alert">{error}</InfoBar>}
+              {snapshot && !snapshot.settings_writable && <InfoBar tone="caution" title="Settings are read-only">{storageNames[snapshot.storage]}. Changes cannot be saved.</InfoBar>}
+            </div>
+          )}
+          <div className="sr-only" role="status" aria-live="polite">{notice}</div>
+          {page}
+        </main>
+      </div>
     </div>
   );
 }

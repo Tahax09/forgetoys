@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: MIT
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { type Page, expect, test } from "@playwright/test";
+
+const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const routes = ["dashboard", "general", "diagnostics", "command-palette", "batch-rename", "image-resizer", "text-transformations", "awake", "color-picker"];
+const schemes = ["light", "dark"] as const;
+
+async function open(page: Page, query: string) {
+  await page.goto(`/tests/browser.html?${query}`);
+  await expect(page.locator("h1")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+async function axe(page: Page) {
+  await page.addScriptTag({ content: axeSource });
+  const result = await page.evaluate(() =>
+    (window as unknown as { axe: { run: (c: unknown, o: unknown) => Promise<{ violations: { id: string; nodes: unknown[] }[] }> } })
+      .axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } }));
+  return result.violations.map((v) => `${v.id} (${v.nodes.length})`);
+}
+
+// WebKit follows the macOS keyboard-navigation preference: plain Tab skips buttons unless
+// Keyboard Navigation is enabled, and Option+Tab reaches every control.
+function tabKey(browserName: string) {
+  return browserName === "webkit" ? "Alt+Tab" : "Tab";
+}
+
+async function noHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(() => [...document.querySelectorAll("main, .titlebar")].some((el) => el.scrollWidth > el.clientWidth + 1));
+  expect(overflow).toBe(false);
+}
+
+for (const scheme of schemes) {
+  test.describe(`${scheme} theme`, () => {
+    test.use({ colorScheme: scheme });
+    for (const route of routes) {
+      test(`${route} matches baseline and passes axe`, async ({ page }) => {
+        await open(page, `route=${route}${route === "diagnostics" ? "&states" : ""}`);
+        // The page scrolls inside <main>; grow the viewport so the baseline covers every card.
+        const height = await page.evaluate(() => (document.querySelector("main")?.scrollHeight ?? 752) + 48);
+        await page.setViewportSize({ width: 1280, height: Math.max(800, height) });
+        await expect(page).toHaveScreenshot(`${route}-${scheme}.png`);
+        expect(await axe(page)).toEqual([]);
+      });
+    }
+  });
+}
+
+test.describe("window sizes and scaling", () => {
+  for (const [name, width, height] of [["compact", 900, 700], ["minimal", 560, 760], ["minimum-window", 420, 460]] as const) {
+    test(`${name} layout has no horizontal overflow`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, "route=color-picker");
+      await noHorizontalOverflow(page);
+      await expect(page).toHaveScreenshot(`color-picker-${name}.png`);
+    });
+  }
+
+  test("HiDPI rendering at 2x", async ({ browser }) => {
+    const context = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 1100, height: 720 } });
+    const page = await context.newPage();
+    await open(page, "route=general");
+    await expect(page).toHaveScreenshot("general-2x.png");
+    await context.close();
+  });
+
+  test("200% text zoom reflows without horizontal scrolling", async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 800 });
+    await open(page, "route=general");
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; document.body.style.zoom = "2"; });
+    await noHorizontalOverflow(page);
+  });
+});
+
+test.describe("interaction states", () => {
+  test("search suggests settings and navigates by keyboard", async ({ page }) => {
+    await open(page, "route=dashboard");
+    await page.keyboard.press("Meta+f");
+    const search = page.getByRole("combobox", { name: "Search utilities and settings" });
+    await expect(search).toBeFocused();
+    await search.pressSequentially("history");
+    await expect(page.getByRole("listbox", { name: "Search suggestions" })).toBeVisible();
+    await expect(page).toHaveScreenshot("search-suggestions.png");
+    expect(await axe(page)).toEqual([]);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("h1")).toHaveText("Color Picker");
+    await expect(page.locator("#setting-color-picker-history")).toBeFocused();
+  });
+
+  test("search submit shows all results", async ({ page }) => {
+    await open(page, "route=dashboard");
+    const search = page.getByRole("combobox", { name: "Search utilities and settings" });
+    await search.fill("shortcut");
+    await search.press("Enter");
+    await expect(page.locator("h1")).toHaveText("Results for “shortcut”");
+    await expect(page.locator("h1")).toBeFocused();
+    expect(await page.locator("main .card").count()).toBeGreaterThanOrEqual(2);
+  });
+
+  test("theme combo box works by keyboard", async ({ page }) => {
+    await open(page, "route=general");
+    const combo = page.getByRole("button", { name: /App theme/ });
+    await combo.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await expect(page).toHaveScreenshot("theme-dropdown-open.png");
+    expect(await axe(page)).toEqual([]);
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");
+    await expect(combo).toBeFocused();
+    await expect(combo).toContainText("Dark");
+  });
+
+  test("sort menu reorders utilities", async ({ page }) => {
+    await open(page, "route=dashboard");
+    await page.getByRole("switch", { name: "Enable Text Transformations" }).click();
+    await page.getByRole("button", { name: "Sort utilities" }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.getByRole("menuitemradio", { name: "By status" }).click();
+    await expect(page.locator(".module-row").first()).toContainText("Text Transformations");
+  });
+
+  test("shortcut editor dialog traps focus and restores it", async ({ page, browserName }) => {
+    await open(page, "route=color-picker");
+    const edit = page.getByRole("button", { name: "Edit shortcut" });
+    await edit.click();
+    const dialog = page.getByRole("dialog", { name: "Activation shortcut" });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Control+Alt+K");
+    await expect(dialog.locator("kbd")).toHaveText(["⌃", "⌥", "K"]);
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(dialog).toContainText("Shortcuts are unavailable");
+    await expect(page).toHaveScreenshot("shortcut-dialog.png");
+    expect(await axe(page)).toEqual([]);
+    for (let i = 0; i < 4; i += 1) await page.keyboard.press(tabKey(browserName));
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(edit).toBeFocused();
+  });
+
+  test("Linux sessions use text modifier labels", async ({ page }) => {
+    await open(page, "route=command-palette&session=wayland");
+    await page.getByRole("button", { name: "Edit shortcut" }).click();
+    await page.keyboard.press("Control+Shift+P");
+    await expect(page.getByRole("dialog").locator("kbd")).toHaveText(["Ctrl", "Shift", "P"]);
+  });
+
+  test("tooltip appears on keyboard focus", async ({ page, browserName }) => {
+    await open(page, "route=dashboard");
+    await page.getByRole("button", { name: "Sort utilities" }).focus();
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
+    await page.keyboard.press(tabKey(browserName));
+    await expect(page.getByRole("tooltip")).toHaveText("Sort utilities");
+  });
+
+  test("navigation moves focus to the page heading and skip link reaches main", async ({ page, browserName }) => {
+    await open(page, "route=dashboard");
+    await page.keyboard.press(tabKey(browserName));
+    await expect(page.getByRole("button", { name: "Skip to main content" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("main")).toBeFocused();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Awake" }).click();
+    await expect(page.locator("h1")).toBeFocused();
+    await expect(page.locator("h1")).toHaveText("Awake");
+  });
+
+  test("compact pane exposes names and overlay closes on Escape", async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 700 });
+    await open(page, "route=dashboard");
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Color Picker" })).toBeVisible();
+    await page.getByRole("button", { name: "Navigation" }).click();
+    await expect(page.locator("nav")).toHaveAttribute("data-mode", "overlay");
+    await expect(page).toHaveScreenshot("nav-overlay.png");
+    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "General" }).focus();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("nav")).toHaveAttribute("data-mode", "compact");
+  });
+
+  test("write failure shows an alert and keeps the previous state", async ({ page }) => {
+    await open(page, "route=awake&failing");
+    const toggle = page.getByRole("switch", { name: "Enable Awake" });
+    await toggle.click();
+    await expect(page.getByRole("alert")).toContainText("could not be saved");
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+  });
+
+  test("read-only storage disables preferences", async ({ page }) => {
+    await open(page, "route=general&readonly");
+    await expect(page.getByText("Settings are read-only")).toBeVisible();
+    await expect(page.getByRole("button", { name: /App theme/ })).toBeDisabled();
+    await expect(page).toHaveScreenshot("general-read-only.png");
+  });
+});
