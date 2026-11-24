@@ -1,0 +1,25 @@
+# Threat model
+
+**Status** · Stage 0 proposed constraints and proof obligations
+
+## Assets and trust boundaries
+
+Users control their own sessions. Secrets can be present in selected files, clipboard text, app identities, alt-tab titles, displays and preferences. Other same-user apps, malicious documents or packages, a compromised frontend dependency, and an untrusted future extension can act independently of the suite. Privileged OS services and compositor brokers determine their own permissions. Assume a compromised OS or hostile X server can already observe its session. The suite still minimizes what it reads and retains.
+
+The renderer communicates with the Rust host across a local command boundary. The host owns files chosen by the user, permission checks, native process launch and OS handles. The OS services or compositor own native permission state. The release pipeline and registries are separate supply-chain boundaries.
+
+| Threat and path | Required control | Verification before public use |
+| --- | --- | --- |
+| Unauthorized JS calls or external navigation | Bundled local content, strict CSP, exact windows and origin, named typed commands with input and permission validation, disable generic shell/fs and unneeded plugin ACLs | Reject remote origins, unknown commands, overlong requests, invalid paths and cross-window invocations. Exercise allowed calls on native webviews. |
+| Disclosure from clipboard, captured frames or app metadata | Explicit foreground action, own lifecycle, small bounded buffers, no clipboard/capture history or content logging, no transfer, no autostart permission request | Run with synthetic sensitive fixtures, check logs/state/temp and network, test deny/revoke and close while in use. Note X11 session-wide trust model. |
+| Permission bypass or unsafe OS control | No root helper, evdev/uinput access, global event capture on startup, UI scripting fallback, TCC resets, compositor private API, or XWayland bypass | Test real permission denial and revocation, dBus/service loss, and Wayland sessions with XWayland active. |
+| Malicious file or parser input | Size/pixel/time/queue budgets, local predictable parsing, vetted libraries, no active content or remote loads, scoped OS dialogs | Fuzz parsers with synthetic/generic corpora, test huge dimensions, malformed encoding and cancellation. Renderer isolation needed before adding complex formats. |
+| Destructive or swapped file operations | Preview plans, compare file identities and parent boundaries, resolve symlink policy, no clobber, journal recoverable steps and reject stale plans | Test collision, concurrent modification, crafted relative names, symlink swaps, disconnects, low disk space and partial failure. |
+| Spoofed app entries, malicious names or shell injection | Resolve trusted desktop metadata using platform rules, encode for display, use argument arrays and no shell evaluation. Keep override/edit actions separate. | Desktop fixture set includes malformed Exec fields, delimiters, invalid paths, strange Unicode and duplicated names. |
+| Accessibility/input denial of service | Register only requested shortcuts with conflict handling, allow keyboard and app-menu fallbacks, clean up leases and hooks | Test lock/unlock, cancel, layout change, app crashes and accessibility interactions on required platforms. |
+| Third-party package, dependency, or installer compromise | Lock and audit dependencies, pin CI actions, minimize scopes, reproducible builds where practical, review diffs, sign artifacts, generate SPDX SBOM and notices, verify signatures on clean hosts | Review licenses/advisories per target and test signing/install/upgrade/uninstall. No updater or third-party plugins in MVP. |
+| Future extension confused-deputy or exfiltration | Policy grants only allowlisted operations, data/paths scoped to each invocation, OS-enforced confinement, versioned bounded IPC with peer identity and timeouts, no networking by default | Separate ADR and threat review, test hostile workers, extension crash and revocation. No in-process untrusted library loading. |
+
+Keep private diagnostic logs minimal, per-user and bounded. Fail closed for missing capabilities, ambiguous paths and unrecognized schema versions. Use ephemeral OS leases that release on explicit stop, timeout, process close or broker loss. Report when an OS policy prevents the intended result.
+
+Apply NIST SSDF practices for ownership, protected development, production safeguards and vulnerability response. Adapt OWASP ASVS controls to the desktop WebView boundary, particularly input validation, authorization, logging and supply-chain checks. Native platform policy and testing cover areas beyond ASVS. Security review and remediation of the Linux GLib binding issue are gates for public Linux builds. Record documented advisory classifications in the [dependency review](../discovery/COMPETITIVE_ANALYSIS.md). [NIST SP 800-218](https://csrc.nist.gov/pubs/sp/800/218/final), [OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/), [SPDX](https://spdx.dev/use/specifications/).

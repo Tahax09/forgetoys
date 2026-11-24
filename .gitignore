@@ -1,0 +1,6 @@
+/.repowise/
+**/target/
+**/node_modules/
+.DS_Store
+/prototypes/tauri-arm64/dist/
+/prototypes/tauri-arm64/gen/

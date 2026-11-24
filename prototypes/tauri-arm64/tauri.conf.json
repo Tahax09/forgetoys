@@ -1,0 +1,13 @@
+{
+  "productName": "Stage 0 Tauri Probe",
+  "version": "0.1.0",
+  "identifier": "dev.stage0.tauri-probe",
+  "build": { "frontendDist": "dist" },
+  "app": {
+    "windows": [{ "label": "probe", "title": "Stage 0 Tauri Probe" }],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'"
+    }
+  },
+  "bundle": { "active": false }
+}

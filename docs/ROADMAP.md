@@ -1,0 +1,44 @@
+# Roadmap and review gates
+
+## Stage 0 · Discovery
+
+Review the pinned upstream inventory, platform feasibility and limitations, native and container evidence, advisory findings, and Stage 1 scope. Stage 0 adds no production utility.
+
+## Stage 1 · Foundation and qualification
+
+- Initialize the small Rust workspace, local Tauri UI and portable core, with a built-in test module exercising typed config, capability states and independent lifecycle. Keep prototypes isolated.
+- Land local settings migration and tests for corrupt, old and future version data, failed writes, detached module cancellation and consent denial. Add the app menu entry and a usable foreground route on all target sessions.
+- Establish CI for independent ARM64 and x86-64 build jobs on macOS and Linux. Track target test evidence separately from runtime permission coverage. Qualify a Linux WebKitGTK baseline and document a supported patched path or signed-off resolution for the GLib advisory before adoption for release. Reopen the Tauri ADR if the qualification fails.
+- Run native-environment tests for production paths on Intel Mac and each named Linux session, with both architectures represented in build and runtime evidence. Retest Mac Accessibility and Screen Recording against disposable windows when testing capture and manipulation for promotion. A missing capability is expected to be visibly disabled.
+- Record first production-shell budget baselines. Test keyboard, VoiceOver and Orca on supported surfaces. No Stage 2 promotion with an unmet foundation gate.
+
+### Stage 1 acceptance criteria
+
+1. Review authorizes Stage 1 and names the approved MVP scopes, target support baselines, and owner of the Linux advisory resolution.
+2. A clean locked build and core test suite passes on the four OS/arch combinations. A platform-specific runtime checklist distinguishes native hardware, VMs, containers, CI, untested paths, and consent supplied or withheld.
+3. A compiled-in test module proves registration, lazy start, typed validation, permission denial, revocation and clean shutdown. Unknown or unsupported capabilities have an explicit state and a reachable foreground fallback when applicable.
+4. Packaged UI accepts only named local commands, loads local assets, rejects remote origin and malformed requests, and performs no network access in normal use. Settings recover predictably from invalid files, version mismatch and interrupted writes.
+5. The host satisfies agreed headless CPU, RAM and startup budgets on reference hardware or records a reviewed exception with measurements and a follow-up. Accessibility checks include keyboard navigation, focus, text scaling and effective native assistive-technology coverage.
+6. Exact resolved dependencies have scoped license/advisory review and SPDX generation. Linux Tauri adoption meets the security decision in ADR 0001 or the architecture is re-reviewed. No signed or public artifact is required for Stage 1 completion.
+
+## Stage 2 · MVP workflows
+
+Ship five workflows, after the suites and platforms clear their qualification gates.
+
+| Workflow | MVP boundary and acceptance |
+| --- | --- |
+| Local command palette | One entry covering PowerToys Run and Command Palette workflows. Search installed apps and built-in actions, launch with normal OS semantics, and expose foreground entry when global shortcut is unavailable. No third-party code, filesystem indexing, or arbitrary shell commands. |
+| Batch rename | User-selected files, preview and confirm, deterministic collision detection, no-clobber mutations, a journal for partial failure, and explicit recovery. |
+| Batch image resize | Common PNG/JPEG, user-selected files and destination, size and format limits, no-overwrite output, metadata strip by default and cancellation. |
+| Text transformations | Foreground paste/copy and deterministic plain-text transformations. No monitoring, history, injection, network or AI. |
+| Keep awake | Time-bounded idle-sleep lease with visible state and cancel. Release on quit, timeout or provider loss. Disable on sessions without a proven API. |
+
+## Stage 3 · Capability-limited expansion
+
+Add color picker after native consent and compositor behavior are validated, then text extraction, measurement, preview, templates, shortcuts reference and character chooser as bounded modules. Window management, display control and compositor integrations require separate decisions. Future Windows and third-party extensions have separate qualification and security reviews.
+
+## Packaging and distribution strategy
+
+- macOS uses per-arch build jobs, then a verified universal app if both supported slices and native shims align. Pin the minimum OS and stable ID, Developer ID sign with hardened runtime and minimal entitlements, notarize, staple, and verify on clean Apple Silicon and Intel systems. Use an offline-installable DMG and include per-user data removal instructions.
+- Linux starts with per-arch signed .deb and .rpm packages for named distro baselines. Build on the oldest supported compatible library baseline for each family, use distro WebKitGTK dependencies and an XDG desktop entry, and test installation, upgrade and uninstall on clean sessions. Installing a package can use the user's normal distro package tooling. The running app does not need administrator rights. Evaluate Flatpak as a separate portal and permissions qualification, then consider AppImage only with a maintained compatibility plan.
+- Check pinned build inputs, lockfiles, dependency advisories, architecture metadata, license notices, artifact hashes, SPDX SBOM and provenance. Release checks cover signature verification, upgrade rollback, offline startup, support policy and monitored security intake. The stage uses local source and evidence only. [Apple signing and notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
