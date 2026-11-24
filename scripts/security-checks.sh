@@ -17,7 +17,7 @@ cp apps/desktop/package-lock.json "$scan_input/apps/desktop/" || exit 1
 
 result=0
 docker run --rm --mount "type=bind,source=$scan_input,target=/scan-input,readonly" "$osv"   scan source --lockfile=/scan-input/Cargo.lock   --lockfile=/scan-input/apps/desktop/package-lock.json || result=1
-cargo deny --locked check --hide-inclusion-graph licenses bans sources || result=1
+cargo deny --locked check --hide-inclusion-graph advisories licenses bans sources || result=1
 node scripts/check-npm-licenses.mjs || result=1
 docker run --rm --network none   --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/source   --mount "type=bind,source=$root,target=/source,readonly" "$gitleaks"   git --redact --no-banner /source || result=1
 docker run --rm --network none   --mount "type=bind,source=$scan_input,target=/source,readonly" "$syft"   scan dir:/source -o spdx-json > "$output/stage1-source.spdx.json" || result=1

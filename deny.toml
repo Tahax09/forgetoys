@@ -25,3 +25,8 @@ allow = [
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+
+[advisories]
+# Report unsound and unmaintained advisories for transitive crates too (default is workspace only).
+unsound = "all"
+unmaintained = "all"
