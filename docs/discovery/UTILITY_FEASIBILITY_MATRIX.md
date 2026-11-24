@@ -13,7 +13,7 @@ Scope is the 37 DLLs registered by Runner in PowerToys v0.102.3101, one row per 
 | PowerToys Run · launcher and plugin search | Fuzzy ranking and calculator behaviors | WPF/Wox, Windows Search, ShellExecute, hotkeys | V | R | R | R | V | V | XDG entries or LaunchServices; X grab or registered Mac shortcut; Wayland portal or manual launch. No shell evaluation or arbitrary plug-ins. Merge with Command Palette. | P0 / M / redesign |
 | PowerRename · batch rename | Transform sequence and tests | Explorer COM, Windows filesystem and regex assumptions | V | V | V | V | V | V | Picker and native filesystem. Detect Unicode/case collisions, stale plans and symlinks, enforce no-clobber and recover from partial operations. | P0 / M / rewrite |
 | Shortcut Guide · discover shortcuts | Search/filter interactions | Windows-key hold, hooks, overlay and Windows catalog | V | R | R | R | V | V | In-app suite shortcuts and curated desktop reference. Overlay trigger only for supported grabs/portal. Desktop bindings may be unknowable. | P1 / L / redesign |
-| Color Picker · sample a screen color | Color conversion and format fixtures | GDI desktop sampling, overlay, hooks | V | R | R | R | V | V | User-initiated XGetImage, portal PickColor or consented capture with coordinates, AppKit NSColorSampler. Validate scale/HDR/profile. No silent Wayland sampling. | P1 / M / rewrite |
+| Color Picker · sample a screen color | Color conversion and format fixtures | GDI desktop sampling, overlay, hooks | V | R | R | R | V | V | User-initiated AppKit NSColorSampler, X11 sample, or XDG PickColor with consent. Manual entry works independently. Qualify multi-monitor, HiDPI/Retina, ICC profiles and HDR. Magnification, overlays and global shortcuts are separate optional capabilities. | P0 / M / rewrite |
 | Awake · prevent idle sleep | Timed lease behavior | SetThreadExecutionState, Win32 tray | V | V | V | R | V | V | Portal Inhibit, possible policy-respecting idle-only logind fallback after live tests, or Mac IOPM assertion. Lid-close, forced sleep, and lock remain system-controlled. | P0 / M / rewrite |
 | Find My Mouse · reveal pointer | Highlight timing and animation | Win32 hooks and layered overlay | V | X | R | R | R | R | XQueryPointer and click-through overlay, compositor-owned effect on Wayland, macOS explicit pointer overlay. Omit continuous shake monitoring. | P2 / M / redesign |
 | Mouse Highlighter · visualize clicks | Click-ring animation | Mouse hook and transparent overlay | V | X | R | R | R | R | XInput2 or compositor effect, Mac event monitor with relevant consent. No recording or interaction logs. | P2 / H / redesign |
@@ -55,7 +55,7 @@ Scope is the 37 DLLs registered by Runner in PowerToys v0.102.3101, one row per 
 | macOS ARM64 | 12 | 21 | 4 |
 | macOS x86-64 | 12 | 21 | 4 |
 
-Priority is **6 P0**, **7 P1**, **17 P2**, and **7 P3**.
+Priority is **7 P0**, **6 P1**, **17 P2**, and **7 P3**.
 Recommendations are **8 rewrites**, **22 redesigns**, and **7 exclusions**. No direct source reuse is approved.
 
 ## Subfeatures and source cross-check

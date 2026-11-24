@@ -9,7 +9,7 @@ Review the pinned upstream inventory, platform feasibility and limitations, nati
 - Initialize the small Rust workspace, local Tauri UI and portable core, with a built-in test module exercising typed config, capability states and independent lifecycle. Keep prototypes isolated.
 - Land local settings migration and tests for corrupt, old and future version data, failed writes, detached module cancellation and consent denial. Add the app menu entry and a usable foreground route on all target sessions.
 - Establish CI for independent ARM64 and x86-64 build jobs on macOS and Linux. Track target test evidence separately from runtime permission coverage. Qualify a Linux WebKitGTK baseline and document a supported patched path or signed-off resolution for the GLib advisory before adoption for release. Reopen the Tauri ADR if the qualification fails.
-- Run native-environment tests for production paths on Intel Mac and each named Linux session, with both architectures represented in build and runtime evidence. Retest Mac Accessibility and Screen Recording against disposable windows when testing capture and manipulation for promotion. A missing capability is expected to be visibly disabled.
+- Run native-environment tests for production paths on Intel Mac and each named Linux session, with both architectures represented in build and runtime evidence. Retest Mac Accessibility and Screen Recording against disposable windows when testing capture and manipulation for promotion. A missing capability is expected to be visibly disabled. Register Color Picker metadata and independent capabilities alongside the other five MVP utilities.
 - Record first production-shell budget baselines. Test keyboard, VoiceOver and Orca on supported surfaces. No Stage 2 promotion with an unmet foundation gate.
 
 ### Stage 1 acceptance criteria
@@ -23,7 +23,7 @@ Review the pinned upstream inventory, platform feasibility and limitations, nati
 
 ## Stage 2 · MVP workflows
 
-Ship five workflows, after the suites and platforms clear their qualification gates.
+The approved MVP contains six utilities. Stage 2 implements the five workflows below and Color Picker’s portable color conversion and contrast calculations. Stage 3 delivers the production Color Picker.
 
 | Workflow | MVP boundary and acceptance |
 | --- | --- |
@@ -33,9 +33,19 @@ Ship five workflows, after the suites and platforms clear their qualification ga
 | Text transformations | Foreground paste/copy and deterministic plain-text transformations. No monitoring, history, injection, network or AI. |
 | Keep awake | Time-bounded idle-sleep lease with visible state and cancel. Release on quit, timeout or provider loss. Disable on sessions without a proven API. |
 
-## Stage 3 · Capability-limited expansion
+### Stage 2 acceptance criteria
 
-Add color picker after native consent and compositor behavior are validated, then text extraction, measurement, preview, templates, shortcuts reference and character chooser as bounded modules. Window management, display control and compositor integrations require separate decisions. Future Windows and third-party extensions have separate qualification and security reviews.
+- Stage 1 production qualification gates are closed or resolved by explicit review. Each advertised workflow passes platform, privacy, accessibility, and performance checks for its supported scope.
+- Portable Color Picker math independently parses, validates, converts and formats HEX, RGB, HSL, HSV, CMYK and OKLCH. Define and test color space, gamut mapping, achromatic values, alpha policy, and round-trip tolerances. Use WCAG relative luminance and ratio fixtures, including the AA thresholds. Treat CMYK as a documented approximation without an explicit print profile.
+- Calculate color and contrast on synthetic or manually supplied values. Production Color Picker UI, native sampling, clipboard and optional local history remain Stage 3 work.
+
+## Stage 3 · Color Picker and capability-limited expansion
+
+The sixth MVP utility supports manual entry, formatted output in all six representations, explicit clipboard copying, WCAG contrast, and opt-in bounded local color history with clear/delete controls. Manual entry remains available when sampling cannot run. Native sampling uses AppKit NSColorSampler, an explicit X11 sample, or XDG Desktop Portal PickColor. Validate the chosen backend per compositor and permissions. Never bypass TCC, Wayland restrictions or portal consent. Sample on a user gesture. Do not continuously capture, monitor in the background, or log captured pixels.
+
+Qualify multi-monitor layout, mixed HiDPI/Retina scales, ICC profiles, and HDR-to-output behavior, including unsupported cases. Treat magnification, overlays and global shortcuts as independently detected optional capabilities and verify them separately. MVP Color Picker acceptance requires manual fallback, no unsolicited permissions or capture, cancellation/denial handling, bounded local history, and a documented verified sampling matrix.
+
+Subsequent expansion includes text extraction, measurement, preview, templates, shortcuts reference and character chooser as bounded modules. Window management, display control and compositor integrations require separate decisions. Future Windows and third-party extensions have separate qualification and security reviews.
 
 ## Packaging and distribution strategy
 
