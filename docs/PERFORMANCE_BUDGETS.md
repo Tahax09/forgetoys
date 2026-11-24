@@ -16,3 +16,19 @@ These are proposed release thresholds. Prototype measurements and architecture v
 | Offline behavior | Zero unsolicited app outbound requests and zero capture/clipboard polling with features disabled | Capture per-process network activity and event subscriptions in a clean user session for 15 min. |
 
 Measure a release build with default settings, record hardware, OS, compositor, toolchain, CPU power mode and sample count, and retain JSON/CSV summary with evidence. Re-run noisy tests after background jobs settle and flag differences over 10% across three repeat runs. Report user consent latency separately from suite latency. Establish per-architecture baselines before interpreting a budget miss, and record any revised threshold in the decision register with reproducible evidence.
+
+
+## Stage 1 measurements · 24 November 2026
+
+Release build with the test-only `measurement` feature, Fluent 2 dashboard (commit `4d0af09`), Apple M3 Pro, macOS 27.2.1, native hardware, other user workloads present (load average 5–8). Commands: `scripts/measure-macos.py` (5 cold launches, 5 warm reopens, `ps` RSS) and `scripts/measure-macos-footprint.py` (`footprint(1)`, `lsof -i`). Newly started WebKit helpers are attributed to the host.
+
+| Stage 1 target | Result | Status |
+| --- | --- | --- |
+| Cold start to dashboard IPC ready < 1.5 s | 558–684 ms (median 604) | Met |
+| Warm dashboard open < 300 ms | 175–264 ms (median 186). One earlier run under higher load missed the 2 s harness window once | Met, flake recorded |
+| Dashboard process tree < 180 MB | Physical footprint 96 MB (host 38, WebContent 35, GPU 17, Networking 6). RSS sum 219 MB median, 228 MB peak | Met by footprint, the documented macOS method. RSS double-counts shared pages |
+| Background process tree < 100 MB | Footprint 58–60 MB after the WebView is destroyed (GPU and Networking helpers stay). RSS 137 MB | Met by footprint |
+| Idle CPU < 0.5 % | 0.135 % of one logical CPU in background over 7.4 s | Met (short window; five-minute run pending) |
+| Zero idle outbound network | 0 inet sockets in the host tree at dashboard-open and twice in background | Met for sockets; no packet capture |
+
+Deviations: sampling windows are shorter than the five-minute budget method; Linux, Intel Mac and long-run measurements are pending.

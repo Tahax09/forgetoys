@@ -39,7 +39,8 @@
   await waitFor(() => heading("Color Picker"), "heading focus after navigation");
   const text = document.querySelector("main").textContent;
   assert(text.includes("Manual color entry") && text.includes("Available"), "manual fallback is visible");
-  assert(text.includes("Permission required"), "sampling permission is visible");
+  const sampling = { "mac-os": "Permission required", x11: "Temporarily unavailable", wayland: "Temporarily unavailable" }[snapshot.session] ?? "Unsupported";
+  assert(text.includes(sampling), "native sampling state is visible");
   assert(text.includes("Not implemented yet"), "unimplemented state is visible");
 
   mainSwitch().click();
