@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: MIT
+mod ipc;
+mod local_log;
+#[cfg(feature = "measurement")]
+mod measure;
+mod platform;
+
+use ldu_core::{
+    registry::{Capability, CapabilityState, CapabilityStatus, Utility, UTILITIES},
+    runtime::Runtime,
+    settings::{LoadStatus, Loaded, Settings, Store},
+};
+use local_log::{Event, LocalLog};
+use platform::{Paths, Session};
+use serde::Serialize;
+use std::sync::Mutex;
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
+    webview::NewWindowResponse,
+    AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder,
+};
+
+const DASHBOARD: &str = "dashboard";
+const OPEN: &str = "open-dashboard";
+const QUIT: &str = "quit-suite";
+
+struct AppState {
+    loaded: Loaded,
+    store: Option<Store>,
+    log: Option<LocalLog>,
+    session: Session,
+    capabilities: Vec<CapabilityStatus>,
+    runtime: Runtime,
+    menu_bar_active: bool,
+}
+
+#[derive(Serialize)]
+pub struct Snapshot {
+    settings: Settings,
+    storage: LoadStatus,
+    settings_writable: bool,
+    utilities: &'static [Utility],
+    capabilities: Vec<CapabilityStatus>,
+    session: Session,
+    version: &'static str,
+    arch: &'static str,
+    menu_bar_active: bool,
+    logging_active: bool,
+}
+
+impl AppState {
+    fn start(paths: Option<Paths>) -> Self {
+        let store = paths
+            .as_ref()
+            .and_then(|p| Store::open(p.config.clone()).ok());
+        // Avoid simultaneous log writers if another process owns this instance's lock.
+        let log = store
+            .as_ref()
+            .and(paths.as_ref())
+            .and_then(|p| LocalLog::open(&p.state).ok());
+        let loaded = store.as_ref().map(Store::load).unwrap_or(Loaded {
+            settings: Settings::default(),
+            status: LoadStatus::ReadOnlyStorageError,
+        });
+        let session = Session::current();
+        let capabilities = session.capabilities();
+        let mut runtime = Runtime::default();
+        for status in &capabilities {
+            runtime.set_capability(status.capability, status.state);
+        }
+        for (&id, &enabled) in &loaded.settings.utilities {
+            runtime.configure(id, enabled);
+        }
+        let state = Self {
+            loaded,
+            store,
+            log,
+            session,
+            capabilities,
+            runtime,
+            menu_bar_active: false,
+        };
+        state.record(Event::Started);
+        if state.loaded.status == LoadStatus::Recovered {
+            state.record(Event::SettingsRecovered);
+        } else if !state.loaded.writable() {
+            state.record(Event::SettingsUnavailable);
+        }
+        state
+    }
+
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            settings: self.loaded.settings.clone(),
+            storage: self.loaded.status,
+            settings_writable: self.loaded.writable(),
+            utilities: &UTILITIES,
+            capabilities: self.capabilities.clone(),
+            session: self.session,
+            version: env!("CARGO_PKG_VERSION"),
+            arch: std::env::consts::ARCH,
+            menu_bar_active: self.menu_bar_active,
+            logging_active: self.log.is_some(),
+        }
+    }
+
+    fn record(&self, event: Event) {
+        if let Some(log) = &self.log {
+            log.record(event);
+        }
+    }
+
+    fn persist(&mut self, proposed: Settings) -> Result<(), ipc::CommandError> {
+        if !self.loaded.writable() {
+            return Err(ipc::CommandError::StorageUnavailable);
+        }
+        if proposed == self.loaded.settings {
+            return Ok(());
+        }
+        let store = self
+            .store
+            .as_ref()
+            .ok_or(ipc::CommandError::StorageUnavailable)?;
+        if store.save(&proposed).is_err() {
+            self.record(Event::SettingsWriteFailed);
+            return Err(ipc::CommandError::WriteFailed);
+        }
+        self.loaded.settings = proposed;
+        self.record(Event::PreferenceSaved);
+        Ok(())
+    }
+
+    fn update_menu_bar(&mut self, app: &AppHandle) {
+        self.menu_bar_active = false;
+        let Some(status) = self
+            .capabilities
+            .iter_mut()
+            .find(|s| s.capability == Capability::MenuBar)
+        else {
+            return;
+        };
+        if self.session != Session::MacOs {
+            return;
+        }
+        let enabled = self.loaded.settings.menu_bar;
+        if sync_menu_bar(app, enabled).is_ok() {
+            self.menu_bar_active = enabled;
+            status.state = CapabilityState::Available;
+            status.detail = "An optional macOS menu bar item is available.";
+        } else {
+            status.state = CapabilityState::TemporarilyUnavailable;
+            status.detail =
+                "The menu bar item could not be created. Use the application menu or Dock.";
+            self.record(Event::TrayUnavailable);
+        }
+    }
+}
+
+fn dashboard(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window(DASHBOARD) {
+        window.show()?;
+        return window.set_focus();
+    }
+    WebviewWindowBuilder::new(app, DASHBOARD, WebviewUrl::App("index.html".into()))
+        .title("Local Desktop Utilities")
+        .inner_size(1050.0, 720.0)
+        .min_inner_size(420.0, 460.0)
+        .on_navigation(ipc::trusted_url)
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .build()?;
+    Ok(())
+}
+
+fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let open = MenuItem::with_id(app, OPEN, "Open Dashboard", true, Some("CmdOrCtrl+1"))?;
+    let quit = MenuItem::with_id(
+        app,
+        QUIT,
+        "Quit Local Desktop Utilities",
+        true,
+        Some("CmdOrCtrl+Q"),
+    )?;
+    let app_menu = Submenu::with_items(app, "Local Desktop Utilities", true, &[&open, &quit])?;
+    let cut = PredefinedMenuItem::cut(app, None)?;
+    let copy = PredefinedMenuItem::copy(app, None)?;
+    let paste = PredefinedMenuItem::paste(app, None)?;
+    let select = PredefinedMenuItem::select_all(app, None)?;
+    let edit = Submenu::with_items(app, "Edit", true, &[&cut, &copy, &paste, &select])?;
+    Menu::with_items(app, &[&app_menu, &edit])
+}
+
+#[cfg(target_os = "macos")]
+fn sync_menu_bar(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
+    const ID: &str = "local-utilities";
+    if !enabled {
+        app.remove_tray_by_id(ID);
+    } else if app.tray_by_id(ID).is_none() {
+        let open = MenuItem::with_id(app, OPEN, "Open Dashboard", true, None::<&str>)?;
+        let quit = MenuItem::with_id(app, QUIT, "Quit", true, None::<&str>)?;
+        let menu = Menu::with_items(app, &[&open, &quit])?;
+        let icon = app
+            .default_window_icon()
+            .ok_or(tauri::Error::AssetNotFound("menu bar icon".into()))?
+            .clone();
+        tauri::tray::TrayIconBuilder::with_id(ID)
+            .menu(&menu)
+            .tooltip("Local Desktop Utilities")
+            .icon(icon)
+            .build(app)?;
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn sync_menu_bar(_: &AppHandle, _: bool) -> tauri::Result<()> {
+    Ok(())
+}
+
+fn main() {
+    let builder = tauri::Builder::default();
+    #[cfg(feature = "measurement")]
+    let builder = builder.on_page_load(measure::page_loaded);
+    let app = builder
+        .invoke_handler(tauri::generate_handler![
+            ipc::dashboard_snapshot,
+            ipc::set_utility_enabled,
+            ipc::set_appearance,
+            ipc::set_menu_bar
+        ])
+        .setup(|app| {
+            let paths = app.path().home_dir().ok().map(|home| Paths::resolve(&home));
+            #[cfg(feature = "measurement")]
+            let paths = measure::paths().or(paths);
+            let mut state = AppState::start(paths);
+            state.update_menu_bar(app.handle());
+            app.manage(Mutex::new(state));
+            app.set_menu(app_menu(app.handle())?)?;
+            #[cfg(feature = "measurement")]
+            if measure::enabled() {
+                measure::schedule(app.handle());
+            }
+            dashboard(app.handle())?;
+            Ok(())
+        })
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            OPEN => {
+                let _ = dashboard(app);
+            }
+            QUIT => app.exit(0),
+            _ => {}
+        })
+        .build(tauri::generate_context!())
+        .expect("initialize the desktop host");
+
+    app.run(|app, event| match event {
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => {
+            let _ = dashboard(app);
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } if app.webview_windows().is_empty() => api.prevent_exit(),
+        RunEvent::Exit => {
+            if let Ok(mut state) = app.state::<Mutex<AppState>>().lock() {
+                state.runtime.shutdown();
+            }
+        }
+        _ => {}
+    });
+}

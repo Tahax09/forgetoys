@@ -38,3 +38,30 @@ Evidence recorded 24 November 2026. **Native** means execution on actual target 
 | macOS ARM64 and x86-64 | Target minimum OS and current supported release on actual Apple and Intel hardware | Native locked host builds, signed demo bundle, Screen Recording/Accessibility granted, denied and revoked, shortcut conflict/layout and menu behavior, clipboard cross-app transfer, sleep assertion timeouts, mixed-DPI/HDR and multiple monitors. |
 
 Across target rows test assistive technology and keyboard focus, forced scaling/contrast, policy denial and user cancellation, slow OS services, sleep/wake, login/logout, packaging/upgrade, no-clobber file operations, settings corruption, process exit and resource cleanup. Recording a passing build does not promote desktop integration support.
+
+## Stage 1 qualification evidence · 24 November 2026
+
+| Target and evidence class | Run | Status or remaining qualification |
+| --- | --- | --- |
+| macOS ARM64 · native Apple Silicon | Rust 1.100 locked workspace tests, all-targets/all-features Clippy, optimized host build, and unsigned local .app. A release build with measurement enabled exercised a real WKWebView. The fixture verified six entries, focus, Color Picker status, preference round trips, malformed/unknown command rejection, and creation/removal of the optional status item. | Foundation smoke checks passed. VoiceOver and external AX inspection were unavailable because the test process lacked Accessibility trust. No trust prompt was issued. Signing, minimum-OS hardware, long-run resource and third-party accessibility qualification remain open. |
+| Linux ARM64 · Docker Desktop / Debian Bookworm | Rust 1.100 portable core suite ran offline with a read-only source mount and an unprivileged UID. Cargo resolved the ARM64 host dependency graph independently. | Portable checks pass. Host compile and desktop checks remain pending. The GLib gate blocks production qualification. |
+| Linux x86-64 · target graph only | Resolved the locked Linux x86-64 graph and added the native runner matrix entry. | No x86-64 build or execution evidence. Same GLib gate. |
+| macOS x86-64 · target graph only | Resolved the locked macOS x86-64 graph and added the Intel runner matrix entry. Stage 0 Swift cross-build is recorded above. | No Stage 1 Intel build, WebView or machine evidence. |
+| Ubuntu ARM64 and AMD64 · VM desktop | Access was not provided. | Pending. Record exact architecture, distribution and X11, GNOME Wayland, KDE Wayland or wlroots separately when available. Orca and portal consent remain unverified. |
+| Frontend · local Chromium fixture | Locked npm install, lint, three Node tests, strict typecheck and production build. Keyboard bypass moved focus into main, utility navigation moved focus to the heading, and the 420px dark layout showed no horizontal overflow. Axe found no violations in the tested Overview, General settings and Diagnostics views. | Automated WCAG checks and browser interactions are partial accessibility evidence. Native WKWebView smoke is separate. |
+| CI · workflow prepared | Four native-architecture build/test jobs and a security job. Workflow syntax parsed locally and runner architecture labels checked against GitHub reference. | No hosted execution. Linux workflow output remains verification-only. |
+| Supply chain · local tools | OSV scanned both lockfiles, cargo-deny checked Rust licenses/source/bans, npm declarations checked against the approved list, Gitleaks scanned Git history, and Syft generated an SPDX 2.3 source inventory. | Rust license/source checks passed with transitive duplicate-version warnings. npm scan had no findings. OSV remains failing on reviewed RustSec findings and Linux production stays blocked. Source SBOM excludes distro packages and does not substitute for per-artifact release notices. |
+
+### Reproduction
+
+```sh
+(cd apps/desktop && npm ci --ignore-scripts && npm run lint && npm test && npm run build)
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --workspace --locked
+cargo build -p ldu-desktop --release --locked --features measurement
+python3 scripts/verify-macos-webview.py target/release/ldu-desktop
+bash scripts/security-checks.sh
+```
+
+The host smoke driver requires a logged-in macOS GUI session, and the security script requires Docker and cargo-deny. A nonzero overall security result is expected while the [Linux advisory](../security/THREAT_MODEL.md#stage-1-dependency-gate) remains open. Benchmark commands and limitations are in the [performance budgets](../PERFORMANCE_BUDGETS.md).

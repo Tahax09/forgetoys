@@ -1,6 +1,6 @@
 # Security reporting
 
-Please report suspected vulnerabilities privately to the project maintainer through your existing contact channel. There is no public vulnerability intake or supported release during Stage 0. Before the first public build, the maintainer must publish a monitored private intake channel and supported-version policy.
+Please report suspected vulnerabilities privately to the project maintainer through your existing contact channel. There is no public vulnerability intake or supported release during foundation development. Before the first public build, the maintainer must publish a monitored private intake channel and supported-version policy.
 
 Include the commit or build, OS and compositor, capability and permission state, impact, and safe reproduction with disposable data. Omit secrets, real clipboard contents, private paths, and captured desktop data. Coordinate publication timing with the maintainer.
 

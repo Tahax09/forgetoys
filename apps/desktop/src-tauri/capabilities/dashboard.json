@@ -1,0 +1,12 @@
+{
+  "identifier": "dashboard",
+  "description": "Local bundled dashboard settings and diagnostics",
+  "local": true,
+  "windows": ["dashboard"],
+  "permissions": [
+    "allow-dashboard-snapshot",
+    "allow-set-utility-enabled",
+    "allow-set-appearance",
+    "allow-set-menu-bar"
+  ]
+}

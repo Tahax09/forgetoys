@@ -1,0 +1,56 @@
+# Agent instructions
+
+Persistent project instructions for coding agents. `CLAUDE.md` should contain only `@AGENTS.md`. Keep this file short: link to docs, do not duplicate them.
+
+## Project
+
+Independent, local-first desktop utility suite for macOS and Linux (ARM64 and x86-64), inspired by Microsoft PowerToys workflows. Working title **Local Desktop Utilities** (see [NOTICE.md](NOTICE.md)); repository name PowerToysS. No Microsoft logos, trademarks or product branding in UI or assets. Windows is a future adapter only.
+
+## Status
+
+- Stage 0: approved with conditions (`4a5dc8d`).
+- Stage 1 (foundation): implemented; **not qualified**. Open gates: Linux GLib advisory, missing target environments, native assistive-technology coverage. See [ROADMAP](docs/ROADMAP.md#stage-1-acceptance-criteria) and [evidence](docs/testing/PLATFORM_MATRIX.md).
+- Do not start Stage 2 until Stage 1 gates close or are explicitly waived.
+
+## Architecture
+
+- `crates/core` (`ldu-core`): portable, toolkit-free. Registry (stable IDs, six MVP utilities), runtime lifecycle (lazy start, cancellation, cleanup), versioned settings store.
+- `apps/desktop/src-tauri` (`ldu-desktop`): Tauri 2 host. OS paths, session/capability detection, typed IPC, menu/menu bar, local event log. `measurement` feature is test-only.
+- `apps/desktop/ui`: bundled React + TypeScript + Tailwind dashboard.
+- `prototypes/`: Stage 0 probes, excluded from the workspace. Do not extend.
+- Docs: [ARCHITECTURE](docs/architecture/ARCHITECTURE.md), [ADRs](docs/architecture/adr/), [DECISIONS](docs/DECISIONS.md), [THREAT_MODEL](docs/security/THREAT_MODEL.md), [PERFORMANCE_BUDGETS](docs/PERFORMANCE_BUDGETS.md), [feasibility](docs/discovery/UTILITY_FEASIBILITY_MATRIX.md).
+
+## MVP (P0)
+
+Command Palette, Batch Rename, Image Resizer, Text Transformations, Awake, Color Picker. Color Picker: metadata Stage 1, portable color math Stage 2, native sampling Stage 3. Third-party plugins deferred.
+
+## Stack and platform policy
+
+Rust 1.100 (workspace `rust-version`), Tauri 2, Node 22, React 19, TypeScript strict, Tailwind 4, Vite, Biome. macOS minimum 14. Linux: distro WebKitGTK 4.1; production packaging disabled until the GLib gate closes. Detect capabilities per session (X11, GNOME Wayland, KDE Wayland, wlroots, macOS); never silently fall back to XWayland.
+
+## Security boundaries (non-negotiable)
+
+- Offline. No telemetry, remote content, updater, accounts, external plugins, privileged services, arbitrary shell execution, background clipboard or screen monitoring.
+- No permission prompts at startup. Fail closed on unknown capabilities and permission loss. Disabled utilities create no workers, streams or WebViews.
+- IPC: named commands only, dashboard window label and bundled origin, strict `deny_unknown_fields` input, host-side validation. Restrictive CSP (no inline script or style). A new command needs ACL, `build.rs` manifest and tests.
+- Logs: finite event enum only, never payloads, paths, pixels or clipboard data.
+- Dependencies: no advisory suppression, blind overrides or unapproved forks. Justify each new dependency; no overlapping UI libraries.
+- Residual security risk needs explicit user approval.
+
+## Verification (before every code commit)
+
+```sh
+(cd apps/desktop && npm ci --ignore-scripts && npm run lint && npm test && npm run build)
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+As relevant: `scripts/verify-macos-webview.py` (real WKWebView), `scripts/measure-macos.py` (budgets), `scripts/security-checks.sh` (OSV, cargo-deny, licenses, Gitleaks, SPDX; nonzero while the GLib gate is open). Never claim an unexecuted check passed. Label evidence as native hardware, VM desktop, container, cross-build or CI.
+
+## Conventions
+
+- Conventional Commits, small, local only. Never push or create remotes.
+- `// SPDX-License-Identifier: MIT` header on source files.
+- After each verified milestone, update docs with actual evidence and the Status section above.
+- Reports: concise, evidence-first.

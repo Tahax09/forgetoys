@@ -1,6 +1,6 @@
 # Architecture
 
-**Status** · Proposed for Stage 0 review, 24 November 2026
+**Status** · Stage 1 foundation implemented. Production qualification remains open.
 
 **Scope** · A single-user, offline desktop suite. User-owned desktop sessions on Linux ARM64/x86-64 and macOS ARM64/x86-64 are the first targets. Windows is a future adapter.
 
@@ -62,3 +62,14 @@ Target WCAG 2.2 AA for UI content and follow Apple HIG for macOS menus and setti
 ## Deployment view
 
 Build separately on supported runner architectures. Baseline prototype APIs use macOS 14 on the SDK target, pending OS support policy and real hardware qualification. Prefer a universal Developer ID signed/notarized macOS app after testing both slices, with a signed DMG and stable bundle identity for permissions. Linux starts with distro-native per-arch .deb and .rpm builds after glibc/WebKitGTK qualification, with runtime libraries from the supported distribution. Evaluate Flatpak after probing exported parent handles, user interaction, portals and file access. AppImage needs separate ABI and WebKitGTK risk review. Never install privileged runtime services automatically. Include uninstall expectations, artifact hashes, signing and SPDX notices in the [release strategy](../ROADMAP.md). [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), [XDG base directories](https://specifications.freedesktop.org/basedir-spec/latest/).
+
+
+## Stage 1 implementation
+
+The workspace has ldu-core for stable IDs, settings, capability states and serial resource lifecycle, and ldu-desktop for OS paths, event logging, Tauri IPC and window ownership. The registry contains six metadata records and the runtime starts with no shipped utility factories. Preferences are saved before the in-memory state changes. Unit fixtures exercise lazy activation, errors, capability revocation, cancellation ordering and cleanup. Disabling removes a live instance, if present. Stage 1 contains no utility execution command or background utility task.
+
+The only native adapter consumed is the optional macOS status item. It is off by default. Closing the macOS dashboard destroys the WebView and leaves the application menu/Dock entry available to recreate it. Linux starts a foreground dashboard and relies on its desktop launch path. The host reports backend state conservatively. The Color Picker manual-entry capability is portable and the production form remains Stage 3 scope.
+
+The dashboard design uses semantic surface, focus, border, text and status tokens in both color schemes. Shared controls use native HTML keyboard behavior, visible focus and text status labels. Route changes move focus to the heading. Overview, individual utility views, General settings and Diagnostics support narrow layout without horizontal scrolling in the tested browser fixture. [.github workflow](../../.github/workflows/verify.yml) builds all four target triples. [Platform evidence](../testing/PLATFORM_MATRIX.md) distinguishes the native smoke from assistive-technology qualification.
+
+Only the maintenance-reviewed macOS development artifact is locally bundled in this stage. The [dependency gate](../security/THREAT_MODEL.md#stage-1-dependency-gate) and missing platform evidence keep production qualification open.

@@ -12,6 +12,8 @@ Review the pinned upstream inventory, platform feasibility and limitations, nati
 - Run native-environment tests for production paths on Intel Mac and each named Linux session, with both architectures represented in build and runtime evidence. Retest Mac Accessibility and Screen Recording against disposable windows when testing capture and manipulation for promotion. A missing capability is expected to be visibly disabled. Register Color Picker metadata and independent capabilities alongside the other five MVP utilities.
 - Record first production-shell budget baselines. Test keyboard, VoiceOver and Orca on supported surfaces. No Stage 2 promotion with an unmet foundation gate.
 
+Stage 1 implementation and the six planned dashboard entries are present. Qualification stays open pending the Linux dependency decision, missing target environments, native assistive-technology coverage and any unresolved budget deviations. [Platform evidence](testing/PLATFORM_MATRIX.md#stage-1-qualification-evidence--24-november-2026) · [dependency gate](security/THREAT_MODEL.md#stage-1-dependency-gate) · [performance](PERFORMANCE_BUDGETS.md).
+
 ### Stage 1 acceptance criteria
 
 1. Review authorizes Stage 1 and names the approved MVP scopes, target support baselines, and owner of the Linux advisory resolution.
