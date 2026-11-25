@@ -79,6 +79,15 @@ Across target rows test assistive technology and keyboard focus, forced scaling/
 | Advisories | OSV API query of both lockfiles (542 packages): only the three previously reviewed RustSec entries (glib gate, chrono unused edge, proc-macro-error); none for new crates. cargo-deny and Docker-based Syft/Gitleaks not available in this session. | Partial |
 | VoiceOver, Orca, keyboard on real apps | Not run. | Pending release gate |
 
+### Stage 3 stabilization · 26 November 2026
+
+| Item | Evidence class and result | Status |
+| --- | --- | --- |
+| Unidentified Playwright failures (Stage 1.1 WebKit diagnostics; one Stage 2 run at 164/166) | Native macOS ARM64. 15 consecutive full runs (2,490 test executions) with JSON results and failure traces, load average 7–37: zero failures. Stress: `--repeat-each=5` at 6 and 12 workers (1,660 executions): zero failures. The earlier failures left no error output, so their cause is **unknown**; they are not attributed to load. `trace: "retain-on-failure"` is now on, so any recurrence keeps a trace in `test-results/`. | Not reproduced; monitored |
+| Native macOS file chooser (`NSOpenPanel`) | Needs interactive UI control; this session has none and Accessibility/automation permissions were not granted. | Pending manual check |
+| cargo-deny, OSV, Gitleaks, SPDX | Restored as local tools (cargo-deny 0.22.1, osv-scanner 2.7.1, gitleaks 8.30.1, syft 1.57.2); `scripts/security-checks.sh` now prefers them and falls back to the pinned images only when Docker runs. On `222d789`: cargo-deny bans, licenses and sources ok; advisories report only RUSTSEC-2024-0429 (glib, Linux gate) and RUSTSEC-2024-0370 (proc-macro-error); OSV the same plus the unused chrono edge; Gitleaks no leaks; SPDX 2.3 source SBOM with 436 packages. Overall exit 1 as expected while the GLib gate is open. | Passed except the known gate |
+| Linux, Intel Mac, AMD64, VoiceOver, Orca, hosted CI | No environment or not authorized. | Pending release gates |
+
 ### Reproduction
 
 ```sh

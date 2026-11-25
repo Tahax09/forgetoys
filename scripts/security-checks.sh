@@ -15,10 +15,25 @@ mkdir -p "$scan_input/apps/desktop" || exit 1
 cp Cargo.lock "$scan_input/" || exit 1
 cp apps/desktop/package-lock.json "$scan_input/apps/desktop/" || exit 1
 
+# Local tools are preferred (Homebrew: osv-scanner, syft, gitleaks; cargo install cargo-deny).
+# The pinned container images are a fallback when a tool is missing and Docker is running.
+have() { command -v "$1" > /dev/null 2>&1; }
 result=0
-docker run --rm --mount "type=bind,source=$scan_input,target=/scan-input,readonly" "$osv"   scan source --lockfile=/scan-input/Cargo.lock   --lockfile=/scan-input/apps/desktop/package-lock.json || result=1
+if have osv-scanner; then
+  osv-scanner scan source --lockfile="$scan_input/Cargo.lock" --lockfile="$scan_input/apps/desktop/package-lock.json" || result=1
+else
+  docker run --rm --mount "type=bind,source=$scan_input,target=/scan-input,readonly" "$osv" scan source --lockfile=/scan-input/Cargo.lock --lockfile=/scan-input/apps/desktop/package-lock.json || result=1
+fi
 cargo deny --locked check --hide-inclusion-graph advisories licenses bans sources || result=1
 node scripts/check-npm-licenses.mjs || result=1
-docker run --rm --network none   --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/source   --mount "type=bind,source=$root,target=/source,readonly" "$gitleaks"   git --redact --no-banner /source || result=1
-docker run --rm --network none   --mount "type=bind,source=$scan_input,target=/source,readonly" "$syft"   scan dir:/source -o spdx-json > "$output/stage1-source.spdx.json" || result=1
+if have gitleaks; then
+  gitleaks git --redact --no-banner "$root" || result=1
+else
+  docker run --rm --network none --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0=/source --mount "type=bind,source=$root,target=/source,readonly" "$gitleaks" git --redact --no-banner /source || result=1
+fi
+if have syft; then
+  syft scan "dir:$scan_input" -o spdx-json > "$output/source.spdx.json" || result=1
+else
+  docker run --rm --network none --mount "type=bind,source=$scan_input,target=/source,readonly" "$syft" scan dir:/source -o spdx-json > "$output/source.spdx.json" || result=1
+fi
 exit "$result"

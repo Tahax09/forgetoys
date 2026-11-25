@@ -11,7 +11,8 @@ export default defineConfig({
   // Baselines are per engine and OS because native system fonts differ.
   snapshotPathTemplate: "tests/visual/baselines/{platform}-{projectName}/{arg}{ext}",
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.002, animations: "disabled", caret: "hide" } },
-  use: { baseURL: `http://127.0.0.1:${port}`, viewport: { width: 1280, height: 800 } },
+  // Keep a trace for any failure so intermittent failures leave evidence (test-results/).
+  use: { baseURL: `http://127.0.0.1:${port}`, viewport: { width: 1280, height: 800 }, trace: "retain-on-failure" },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } },
     { name: "webkit", use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } },
