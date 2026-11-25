@@ -6,9 +6,10 @@ mod measure;
 #[cfg(target_os = "macos")]
 mod native_shell;
 mod platform;
+mod work;
 
 use ldu_core::{
-    registry::{Capability, CapabilityState, CapabilityStatus, Utility, UTILITIES},
+    registry::{Capability, CapabilityState, CapabilityStatus, Utility, UtilityId, UTILITIES},
     runtime::Runtime,
     settings::{Appearance, LoadStatus, Loaded, Settings, Store},
 };
@@ -34,6 +35,21 @@ struct AppState {
     capabilities: Vec<CapabilityStatus>,
     runtime: Runtime,
     menu_bar_active: bool,
+    paths: Option<Paths>,
+    work: work::Work,
+}
+
+/// Stage 2 utilities hold no background instance: work runs only on a user request.
+struct OnDemand;
+
+impl ldu_core::runtime::Instance for OnDemand {
+    fn stop(self: Box<Self>) {}
+}
+
+fn on_demand(
+    _: ldu_core::runtime::Cancellation,
+) -> Result<Box<dyn ldu_core::runtime::Instance>, ldu_core::runtime::StartError> {
+    Ok(Box::new(OnDemand))
 }
 
 #[derive(Serialize)]
@@ -67,7 +83,14 @@ impl AppState {
         });
         let session = Session::current();
         let capabilities = session.capabilities();
-        let mut runtime = Runtime::default();
+        let mut runtime = Runtime::with_factories([
+            (
+                UtilityId::BatchRename,
+                on_demand as ldu_core::runtime::Factory,
+            ),
+            (UtilityId::ImageResizer, on_demand),
+            (UtilityId::TextTransformations, on_demand),
+        ]);
         for status in &capabilities {
             runtime.set_capability(status.capability, status.state);
         }
@@ -82,6 +105,8 @@ impl AppState {
             capabilities,
             runtime,
             menu_bar_active: false,
+            paths,
+            work: work::Work::default(),
         };
         state.record(Event::Started);
         if state.loaded.status == LoadStatus::Recovered {
@@ -106,6 +131,13 @@ impl AppState {
             menu_bar_active: self.menu_bar_active,
             logging_active: self.log.is_some(),
         }
+    }
+
+    /// Batch Rename recovery journal in the private state directory.
+    fn journal_path(&self) -> Option<std::path::PathBuf> {
+        let state = &self.paths.as_ref()?.state;
+        std::fs::create_dir_all(state).ok()?;
+        Some(state.join("rename-journal.json"))
     }
 
     fn record(&self, event: Event) {
@@ -194,9 +226,55 @@ fn dashboard(app: &AppHandle) -> tauri::Result<()> {
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
     let _window = builder.build()?;
+    let drop_app = app.clone();
+    _window.on_window_event(move |event| {
+        if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+            let _ = receive_files(&drop_app, None, paths.clone());
+        }
+    });
     #[cfg(target_os = "macos")]
     native_shell::install(&_window);
     Ok(())
+}
+
+/// Accepts user-chosen files (drop or file panel) for the active file utility and tells the
+/// page to refresh. `target` is the utility that opened the panel; drops use the page's target.
+pub fn receive_files(
+    app: &AppHandle,
+    target: Option<work::DropTarget>,
+    paths: Vec<std::path::PathBuf>,
+) -> bool {
+    let state = app.state::<Mutex<AppState>>();
+    let Ok(mut state) = state.lock() else {
+        return false;
+    };
+    let Some(target) = target.or(state.work.drop_target) else {
+        return false;
+    };
+    let id = match target {
+        work::DropTarget::BatchRename => UtilityId::BatchRename,
+        work::DropTarget::ImageResizer => UtilityId::ImageResizer,
+    };
+    if state.runtime.activate(id).is_err() || state.work.select(target, paths).is_err() {
+        return false;
+    }
+    state.record(Event::FilesSelected);
+    drop(state);
+    if let Some(window) = app.get_webview_window(DASHBOARD) {
+        let _ = window.eval("window.__lduFiles?.changed()");
+    }
+    true
+}
+
+/// Opens the native file panel. Returns false where no panel is available (Linux uses drops).
+pub fn choose_files(window: &tauri::WebviewWindow, target: work::DropTarget) -> bool {
+    #[cfg(target_os = "macos")]
+    return native_shell::choose_files(window, target);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (window, target);
+        false
+    }
 }
 
 pub fn native_chrome() -> bool {
@@ -284,7 +362,20 @@ fn main() {
             ipc::set_utility_enabled,
             ipc::set_appearance,
             ipc::set_menu_bar,
-            ipc::shell_route
+            ipc::shell_route,
+            ipc::text_transform,
+            ipc::set_drop_target,
+            ipc::file_selection,
+            ipc::clear_selection,
+            ipc::choose_files,
+            ipc::rename_preview,
+            ipc::rename_execute,
+            ipc::rename_cancel,
+            ipc::rename_pending,
+            ipc::rename_recover,
+            ipc::resize_start,
+            ipc::resize_status,
+            ipc::resize_cancel
         ])
         .setup(|app| {
             let paths = app.path().home_dir().ok().map(|home| Paths::resolve(&home));
@@ -296,6 +387,7 @@ fn main() {
             app.set_menu(app_menu(app.handle())?)?;
             #[cfg(feature = "measurement")]
             if measure::enabled() {
+                measure::qa_drops(app.handle());
                 measure::schedule(app.handle());
             }
             dashboard(app.handle())?;
@@ -325,6 +417,7 @@ fn main() {
         } if app.webview_windows().is_empty() => api.prevent_exit(),
         RunEvent::Exit => {
             if let Ok(mut state) = app.state::<Mutex<AppState>>().lock() {
+                state.work.shutdown();
                 state.runtime.shutdown();
             }
         }

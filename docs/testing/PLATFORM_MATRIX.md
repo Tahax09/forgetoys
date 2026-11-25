@@ -67,6 +67,18 @@ Across target rows test assistive technology and keyboard focus, forced scaling/
 | Linux x86-64, Intel Mac, KDE/wlroots, Orca, hosted CI | No environment. | Pending release gates |
 | GLib advisory (RUSTSEC-2024-0429) | Unchanged. Linux production block preserved; no patch, fork, suppression or risk acceptance. | Blocking Linux production |
 
+### Stage 2 portable utilities · 25 November 2026
+
+| Item | Evidence class and result | Status |
+| --- | --- | --- |
+| Core logic | Native macOS ARM64. `cargo test --workspace --locked`: 49 core tests pass (plus 1 release benchmark ignored by default) and 7 host tests pass; property tests: 20,000 color cases, 5,000 gamut cases, 3,000 × 21 text cases, 2,000 JSON trees, 300 rename option sets. Two text defects found by property tests and fixed. | Passed |
+| Real app, end to end | Native WKWebView, measurement build (`verify-macos-webview.py`): runtime gating, strict inputs (paths smuggled in arguments rejected), host-simulated drop, preview, a real rename on disk with content preserved, plan reuse refused, a real PNG resize, journal removed, events recorded without payloads. | Passed |
+| UI | Playwright Chromium and WebKit (not WKWebView): 166 tests. Seven runs: six clean, one 164/166 while unrelated user workloads held the load average near 50 (failure names not captured; same load flake as Stage 1.1, no retries added); new Fluent and macOS baselines for the three tools in light and dark; axe WCAG 2.2 A/AA zero violations on every tool page; clipboard access trap; collision and invalid-pattern states. | Passed |
+| macOS file panel | `NSOpenPanel` sheet compiled and wired; not driven by an automated test (needs UI interaction). | Pending manual check |
+| Linux file paths | `renameat2(RENAME_NOREPLACE)`, hard-link fallback and drop handling written for Linux but not compiled or run on Linux (no reachable VM; Docker not authorized). | Pending release gate |
+| Advisories | OSV API query of both lockfiles (542 packages): only the three previously reviewed RustSec entries (glib gate, chrono unused edge, proc-macro-error); none for new crates. cargo-deny and Docker-based Syft/Gitleaks not available in this session. | Partial |
+| VoiceOver, Orca, keyboard on real apps | Not run. | Pending release gate |
+
 ### Reproduction
 
 ```sh

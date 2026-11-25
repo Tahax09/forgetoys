@@ -51,6 +51,80 @@ for (const [presentation, session] of presentations) for (const scheme of scheme
   });
 }
 
+// Stage 2 tools with sample selections (fixture bridge; real filesystem work is covered by Rust tests).
+const toolRoutes = ["batch-rename", "image-resizer", "text-transformations"] as const;
+for (const [presentation, session] of presentations) {
+  for (const scheme of schemes) {
+    test.describe(`${presentation} tools ${scheme}`, () => {
+      test.use({ colorScheme: scheme });
+      for (const route of toolRoutes) {
+        test(`${route} tool matches baseline and passes axe`, async ({ page }) => {
+          await open(page, `${session}&tools&route=${route}`);
+          if (route === "batch-rename") {
+            await page.getByLabel("Search for").fill("IMG");
+            await page.getByLabel("Replace with").fill("Photo");
+            await expect(page.getByRole("button", { name: "Rename 2 items" })).toBeEnabled();
+          }
+          if (route === "text-transformations") {
+            await page.getByLabel("Text", { exact: true }).fill("the lord of the rings");
+            await page.getByRole("button", { name: "Transform", exact: true }).click();
+            await expect(page.getByLabel("Result")).toHaveValue("The Lord Of The Rings");
+          }
+          if (route === "image-resizer") {
+            await page.getByRole("button", { name: "Resize 2 pictures" }).click();
+            await expect(page.getByText("1 resized · 1 failed")).toBeVisible();
+          }
+          const height = await page.evaluate(() => (document.querySelector("main")?.scrollHeight ?? 752) + 48);
+          await page.setViewportSize({ width: 1280, height: Math.max(800, height) });
+          await expect(page).toHaveScreenshot(`${presentation}-tool-${route}-${scheme}.png`);
+          expect(await axe(page)).toEqual([]);
+        });
+      }
+    });
+  }
+}
+
+test("batch rename blocks collisions and reports invalid patterns", async ({ page }) => {
+  await open(page, "session=wayland&tools&route=batch-rename");
+  await page.getByLabel("Search for").fill("IMG");
+  await page.getByLabel("Replace with").fill("same");
+  await expect(page.getByText("Renaming is blocked")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Rename/ })).toBeDisabled();
+  await expect(page.getByRole("cell", { name: "Same name as another item" }).first()).toBeVisible();
+  await page.getByRole("switch", { name: "Use regular expressions" }).click();
+  await page.getByLabel("Search for").fill("(");
+  await expect(page.getByRole("alert")).toContainText("The regular expression is not valid.");
+  // Linux offers drops only; macOS adds the native file panel button.
+  await expect(page.getByRole("button", { name: "Choose…" })).toHaveCount(0);
+});
+
+test("batch rename runs and reports the outcome", async ({ page }) => {
+  await open(page, "session=mac-os&tools&route=batch-rename");
+  await expect(page.getByRole("button", { name: "Choose…" })).toBeVisible();
+  await page.getByLabel("Search for").fill("IMG");
+  await page.getByRole("button", { name: "Rename 2 items" }).click();
+  await expect(page.getByText("2 items were renamed.")).toBeVisible();
+});
+
+test("text transformations report invalid JSON without touching the clipboard", async ({ page }) => {
+  await open(page, "session=wayland&tools&route=text-transformations");
+  await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { get() { throw new Error("clipboard touched"); } }); });
+  await page.getByLabel("Text", { exact: true }).fill("not json");
+  // Pick "Format JSON" through the combo box by keyboard.
+  const combo = page.locator(".select-button").first();
+  await combo.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("option", { name: "Format JSON" }).click();
+  await page.getByRole("button", { name: "Transform", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("This is not valid JSON.");
+});
+
+test("disabled tools show how to turn them on and run nothing", async ({ page }) => {
+  await open(page, "session=mac-os&route=batch-rename");
+  await expect(page.getByText("Turn on Batch Rename to use it")).toBeVisible();
+  await expect(page.getByLabel("Search for")).toHaveCount(0);
+});
+
 // macOS native chrome: AppKit draws sidebar/toolbar/search; the page renders content only.
 // Native pixels are verified separately by scripts/verify-macos-webview.py captures.
 for (const scheme of schemes) {

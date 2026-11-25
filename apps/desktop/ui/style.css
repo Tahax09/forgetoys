@@ -4,6 +4,11 @@
 @import "tailwindcss";
 
 @theme {
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace;
+  --field-width: 280px;
+  --field-number-width: 96px;
+  --area-height: 220px;
+  --table-height: 360px;
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Cantarell, Ubuntu, "Noto Sans", sans-serif;
   --breakpoint-dash: 840px;
 }
@@ -411,3 +416,34 @@ button, input, select { font: inherit; color: inherit; }
 }
 .listbox:focus-visible { outline: none; box-shadow: var(--shadow-flyout); border-radius: var(--radius-overlay); }
 .listbox:focus-visible .option[data-active="true"] { outline: var(--size-20) solid var(--focus-outer); outline-offset: calc(-1 * var(--size-20)); }
+
+/* Stage 2 tools: Fluent TextBox anatomy (bottom accent line on focus), data table, progress. */
+textarea { font: inherit; color: inherit; }
+.field { width: var(--field-width); max-width: 100%; min-height: var(--size-320); box-sizing: border-box; padding: var(--size-50) var(--size-110) var(--size-60); border: 1px solid var(--control-stroke); border-bottom-color: var(--control-strong); border-radius: var(--radius-control); background: var(--control); }
+.field[data-mono] { font-family: var(--font-mono); font-size: var(--size-130); }
+.field:hover { background: var(--control-hover); }
+.field:focus { background: var(--control-input-active); border-bottom: var(--size-20) solid var(--accent); padding-bottom: var(--size-50); outline: none; box-shadow: none; }
+.field:read-only { background: var(--card-secondary); }
+.field-number { width: var(--field-number-width); }
+.field-area { width: 100%; height: var(--area-height); resize: vertical; font-family: var(--font-mono); font-size: var(--size-130); line-height: var(--size-200); }
+.tool-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--size-2800), 1fr)); gap: var(--size-160); margin-top: var(--size-200); }
+.tool-field { display: flex; flex-direction: column; gap: var(--size-80); min-width: 0; }
+.tool-field .group-header { margin: 0; }
+.tool-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-80); margin: var(--size-160) 0; }
+.tool-actions.inline { display: inline-flex; margin: var(--size-80) 0 0; }
+.card-action .tool-actions { margin: 0; }
+.tool-note { margin: var(--size-120) 0 0; }
+.tool-progress { display: flex; align-items: center; gap: var(--size-120); margin: var(--size-120) 0; }
+.progress { flex: 1; height: var(--size-40); appearance: none; border: 0; border-radius: var(--size-20); background: var(--control-strong-disabled); overflow: hidden; }
+.progress::-webkit-progress-bar { background: var(--control-strong-disabled); border-radius: var(--size-20); }
+.progress::-webkit-progress-value { background: var(--accent); border-radius: var(--size-20); }
+.progress::-moz-progress-bar { background: var(--accent); }
+.table-scroll { max-height: var(--table-height); overflow: auto; border: 1px solid var(--card-stroke); border-radius: var(--radius-overlay); background: var(--card); }
+.data-table { width: 100%; border-collapse: collapse; }
+.data-table th { position: sticky; top: 0; z-index: 1; padding: var(--size-80) var(--size-160); background: var(--card-secondary); text-align: left; font-weight: 600; font-size: var(--size-120); color: var(--text-2); border-bottom: 1px solid var(--divider); }
+.data-table td { padding: var(--size-80) var(--size-160); border-bottom: 1px solid var(--divider); overflow-wrap: anywhere; vertical-align: top; }
+.data-table tr:last-child td { border-bottom: 0; }
+.data-table .mono { font-family: var(--font-mono); font-size: var(--size-130); }
+.data-table tr[data-tone="muted"] { color: var(--text-2); }
+.data-table tr[data-tone="rename"] .new { font-weight: 600; }
+.data-table tr[data-tone="blocked"] .status { color: var(--critical); font-weight: 600; }

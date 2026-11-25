@@ -13,6 +13,7 @@ use std::{
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 type Callback = extern "C" fn(*const c_char, *const c_char);
+type FilesCallback = extern "C" fn(u8, *const u8, usize);
 
 extern "C" {
     fn ldu_shell_install(
@@ -22,6 +23,7 @@ extern "C" {
         callback: Callback,
     ) -> bool;
     fn ldu_shell_select(window: *mut c_void, route: *const c_char);
+    fn ldu_choose_files(window: *mut c_void, target: u8, folders: bool, callback: FilesCallback);
     #[cfg(feature = "measurement")]
     fn ldu_shell_describe(window: *mut c_void) -> *mut c_char;
     #[cfg(feature = "measurement")]
@@ -114,6 +116,50 @@ pub fn install(window: &WebviewWindow) {
             }
         }
     });
+}
+
+const RENAME: u8 = 1;
+const RESIZE: u8 = 2;
+
+/// Opens the system file panel as a sheet on the dashboard window.
+pub fn choose_files(window: &WebviewWindow, target: crate::work::DropTarget) -> bool {
+    let _ = APP.set(window.app_handle().clone());
+    let (code, folders) = match target {
+        crate::work::DropTarget::BatchRename => (RENAME, true),
+        crate::work::DropTarget::ImageResizer => (RESIZE, false),
+    };
+    let target_window = window.clone();
+    window
+        .run_on_main_thread(move || {
+            if let Ok(ns_window) = target_window.ns_window() {
+                // SAFETY: main thread, live NSWindow owned by Tauri; the callback is 'static.
+                unsafe { ldu_choose_files(ns_window, code, folders, on_files) };
+            }
+        })
+        .is_ok()
+}
+
+extern "C" fn on_files(target: u8, bytes: *const u8, length: usize) {
+    use std::os::unix::ffi::OsStrExt;
+    let target = match target {
+        RENAME => crate::work::DropTarget::BatchRename,
+        RESIZE => crate::work::DropTarget::ImageResizer,
+        _ => return,
+    };
+    // Bound the panel result like any other selection before copying it.
+    if bytes.is_null() || length > 64 << 20 {
+        return;
+    }
+    // SAFETY: Swift passes a buffer of `length` bytes valid for the duration of the call.
+    let data = unsafe { std::slice::from_raw_parts(bytes, length) };
+    let paths: Vec<std::path::PathBuf> = data
+        .split(|b| *b == 0)
+        .filter(|p| !p.is_empty())
+        .map(|p| std::path::PathBuf::from(std::ffi::OsStr::from_bytes(p)))
+        .collect();
+    if let Some(app) = APP.get() {
+        let _ = crate::receive_files(app, Some(target), paths);
+    }
 }
 
 /// Mirrors a validated route from the page into the native sidebar and title.

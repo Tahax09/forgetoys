@@ -19,6 +19,9 @@ pub enum Event {
     SettingsWriteFailed,
     TrayUnavailable,
     RejectedIpc,
+    RenameCompleted,
+    RenameNotCompleted,
+    FilesSelected,
 }
 
 #[derive(Serialize)]

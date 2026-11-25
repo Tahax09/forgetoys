@@ -35,6 +35,8 @@ The approved MVP contains six utilities. Stage 2 implements the five workflows b
 | Text transformations | Foreground paste/copy and deterministic plain-text transformations. No monitoring, history, injection, network or AI. |
 | Keep awake | Time-bounded idle-sleep lease with visible state and cancel. Release on quit, timeout or provider loss. Disable on sessions without a proven API. |
 
+Status, 25 November 2026: Batch Rename, Image Resizer and Text Transformations are implemented and verified on native macOS ARM64; Color Picker math is implemented. Command Palette and Awake move to Stage 3 with the Color Picker UI. Linux execution, accessibility and target-environment gates from Stage 1.1 remain open, so Stage 2 is implemented but not qualified. [Evidence](testing/PLATFORM_MATRIX.md#stage-2-portable-utilities--25-november-2026) · [utility records](utilities/README.md).
+
 ### Stage 2 acceptance criteria
 
 - Stage 1 production qualification gates are closed or resolved by explicit review. Each advertised workflow passes platform, privacy, accessibility, and performance checks for its supported scope.

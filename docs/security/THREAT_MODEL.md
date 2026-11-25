@@ -51,3 +51,18 @@ The dashboard has four commands scoped to one label and the bundled local docume
 Production startup loads preferences and static platform facts without prompting. Wayland indicators override X11 indicators and DISPLAY alone fails closed. Color Picker reports manual entry and independently labels sampling, clipboard, magnification, overlay and shortcuts. It makes no sampling requests. Future color history must be opt-in, bounded, local and separate from diagnostics. Never record captured pixels in event logs.
 
 Settings are per-user, lock-protected and atomic-replace. Migration and recoverable corrupt inputs are archived locally before replacement. Oversized, unreadable and future-version inputs remain read-only. The event log is JSON Lines containing only timestamp and a finite event enum. Rotation keeps the current and one previous log at up to 64 KiB each. A release-only test build feature drives disposable measurement and WebView tests. Ordinary builds omit the driver and its fixture scripts.
+
+## Stage 2 file and text utilities
+
+| Threat | Control | Residual |
+| --- | --- | --- |
+| Compromised page asks the host to touch arbitrary paths | No command accepts a path; selections come from a user drop or file panel; strict inputs reject extra fields (tested in Rust and in real WKWebView) | A compromised page can still rename or resize what the user already selected |
+| Overwriting data | All renames and resize outputs use atomic no-clobber primitives; originals are never replaced; temporary files are exclusive and `O_NOFOLLOW` | Filesystems without `RENAME_NOREPLACE` and hard links report "not supported" instead of falling back |
+| Files changed after preview | Device, inode, size and mtime re-checked and targets re-probed before the first write; plans run once | Time-of-check window between each identity check and its rename |
+| Crash mid-rename | Intent journal (paths, device/inode) written and fsynced before any write; rollback by identity; corrupt journals are reported, never acted on | The journal holds file names and paths in the private state folder until recovery; it is not a log and is removed after completion |
+| Symlink and folder tricks | `lstat` everywhere; links renamed as links; items inside a selected folder blocked; resize refuses links and non-regular files | — |
+| Regex denial of service | `regex` crate (linear time) with size, DFA and nesting limits; 1,024-character patterns | — |
+| Decompression bombs and malformed images | Content sniffing, JPEG/PNG only, 256 MiB files, 32,768 px sides, 120 MP decoded, 512 MiB decoder allocation, one image at a time; fuzzed with truncated and oversized-header inputs | Decoder bugs in third-party crates (tracked through OSV) |
+| Metadata leakage | EXIF/XMP/IPTC/comments always dropped; ICC profile optional | — |
+| Clipboard or background monitoring | Text Transformations reads only the text field; no clipboard API is called (tested) | — |
+| Logging sensitive data | New events `files-selected`, `rename-completed`, `rename-not-completed` carry no payload | — |

@@ -63,3 +63,14 @@ The Stage 1 outlier was not noise: native warm opens were bimodal (a 400–550 m
 GPU (IOKit AGX `AppUsage` per-process counters, no root): app plus WebKit helpers 2.5–3.1 ms GPU per open in both modes; 0–1 ms/s with the dashboard idle. WindowServer per-open GPU time ranged 10–69 ms (native) and 2–143 ms (web): system-wide compositing noise exceeds any glass difference, so no native-chrome GPU cost is measurable with this method. Instruments GPU traces remain a release-gate follow-up.
 
 Lifecycle and cleanup over 20 open/close cycles per run: live native shell models 0 after every close (the model is released with its window), host file descriptors constant (68 native, 56 web), threads 23–28, host RSS flat (no growth across cycles), no WebKit helper left after exit. The 12 extra descriptors and ~16 MB background footprint are AppKit/SwiftUI state loaded once.
+
+## Stage 2 utilities · 25 November 2026
+
+Release build of `ldu-core` tests, Apple M3 Pro, macOS 27.2.1, native hardware, load average ~2.5, `/usr/bin/time -l`.
+
+| Budget | Result | Status |
+| --- | --- | --- |
+| Batch rename preview, 1,000 files, ≤ 500 ms and ≤ 32 MiB incremental | 3.7 ms; whole test process 5.6 MB RSS | Met |
+| Resize twenty 12-MP JPEGs to a 1,600 px long edge, ≤ 10 s and ≤ 256 MiB incremental peak | 2.32 s; whole test process peak footprint 128 MB, including encoding the twenty fixtures | Met |
+
+Not yet measured: reference 8 GiB VM or Linux hosts, x86-64, and per-item cancellation latency (cancellation is checked between decode, resize and encode stages).

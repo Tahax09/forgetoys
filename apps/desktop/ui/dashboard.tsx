@@ -222,7 +222,7 @@ export function Dashboard({ bridge, initialRoute = "dashboard" }: { bridge: Desk
   }
 
   const props: PageProps | undefined = snapshot && {
-    snapshot, platform, busy, heading, navigate,
+    snapshot, platform, busy, heading, navigate, bridge, announce: setNotice,
     setUtility: (id, enabled) => void request(() => bridge.setUtility(id, enabled), `${names[id]} preference saved.`),
     setAppearance: (appearance: Appearance) => void request(() => bridge.setAppearance(appearance), "Theme saved."),
     setMenuBar: (enabled) => void request(() => bridge.setMenuBar(enabled), "Menu bar preference saved."),

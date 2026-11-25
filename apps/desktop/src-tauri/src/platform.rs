@@ -113,12 +113,12 @@ impl Session {
             (
                 AppCatalog,
                 Unsupported,
-                "Application discovery is planned for Stage 2.",
+                "Application discovery is planned for Stage 3.",
             ),
             (
                 SelectedFiles,
-                Unsupported,
-                "Native file selection is planned for Stage 2.",
+                Available,
+                SELECTED_FILES,
             ),
             (
                 Clipboard,
@@ -133,7 +133,7 @@ impl Session {
             (
                 ManualColorEntry,
                 Available,
-                "Portable capability. The Color Picker entry form is planned for Stage 3.",
+                "Portable color conversion and contrast math is implemented. The Color Picker entry form is planned for Stage 3.",
             ),
             (ColorSampling, color.0, color.1),
             (
@@ -214,6 +214,14 @@ impl Paths {
         }
     }
 }
+
+/// File selection is a user gesture: a drop on the dashboard window, or the native file panel
+/// on macOS. Paths stay in the host; the page sees names and counts only.
+#[cfg(target_os = "macos")]
+const SELECTED_FILES: &str = "Drop files on the window or choose them with the file panel.";
+#[cfg(not(target_os = "macos"))]
+const SELECTED_FILES: &str =
+    "Drop files on the window. A native file panel is not available yet on this platform.";
 
 #[cfg(test)]
 mod tests {

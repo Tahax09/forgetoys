@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Browser harness for Playwright. Query: route, session, readonly, states, failing.
+// Browser harness for Playwright. Query: route, session, readonly, states, failing, native, tools.
 import { createRoot } from "react-dom/client";
 import type { Route } from "../ui/catalog";
 import { Dashboard } from "../ui/dashboard";
@@ -21,5 +21,6 @@ createRoot(root).render(
     allStates: query.has("states"),
     failing: query.has("failing"),
     nativeChrome: query.has("native"),
+    tools: query.has("tools"),
   })} />,
 );

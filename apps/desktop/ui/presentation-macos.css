@@ -255,6 +255,11 @@
 :root[data-platform="macos"] .dialog-footer .btn[data-leading="true"] { margin-right: auto; }
 :root[data-platform="macos"] .key-preview { border-radius: var(--size-80); }
 
+:root[data-platform="macos"] .field { border: 0; border-radius: var(--size-60); background: var(--field); padding: var(--size-50) var(--size-80); }
+:root[data-platform="macos"] .field:hover { background: var(--field); }
+:root[data-platform="macos"] .field:focus { padding-bottom: var(--size-50); border: 0; background: var(--field); outline: var(--size-30) solid var(--accent); outline-offset: 0; }
+:root[data-platform="macos"] .table-scroll { border-radius: var(--size-100); }
+
 /* Native chrome (native/Shell.swift): AppKit draws the sidebar, toolbar, title and search field
    with system materials. The page renders content only and scrolls as the document so WebKit's
    obscuredContentInsets and the toolbar scroll-edge effect apply. The title lives in the toolbar;

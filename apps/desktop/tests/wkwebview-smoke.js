@@ -63,10 +63,70 @@
   const sampling = { "mac-os": "Permission required", x11: "Temporarily unavailable", wayland: "Temporarily unavailable" }[snapshot.session] ?? "Unsupported";
   assert(text.includes(sampling), "native sampling state is visible");
   assert(text.includes("Not implemented yet"), "unimplemented state is visible");
+  assert(text.includes("Color math ready"), "portable color math state is visible");
 
   mainSwitch().click();
   await waitFor(() => mainSwitch().getAttribute("aria-checked") === "true", "toggle reflects saved state");
   assert((await invoke("dashboard_snapshot")).settings.utilities["color-picker"], "toggle persisted through real IPC");
+
+  // Stage 2 commands through real IPC: gated by the runtime, strict inputs, no paths accepted.
+  async function fails(call, expected) {
+    try {
+      await call;
+    } catch (received) {
+      return JSON.stringify(received) === JSON.stringify(expected);
+    }
+    return false;
+  }
+  assert(await fails(invoke("text_transform", { transform: "uppercase", text: "x" }), "unavailable"), "disabled utility refuses work");
+  await invoke("set_utility_enabled", { id: "text-transformations", enabled: true });
+  assert((await invoke("text_transform", { transform: "uppercase", text: "straße" })).text === "STRASSE", "text transform via host");
+  assert(await fails(invoke("text_transform", { transform: "json-pretty", text: "{" }), { text: "invalid-json" }), "invalid JSON reported");
+  assert(await fails(invoke("text_transform", { transform: "uppercase", text: "x", path: "/etc" }), "invalid-input"), "extra field rejected");
+  await invoke("set_utility_enabled", { id: "batch-rename", enabled: true });
+  await invoke("set_utility_enabled", { id: "image-resizer", enabled: true });
+  assert((await invoke("file_selection", { target: "batch-rename" })).count === 0, "empty selection");
+  assert(await fails(invoke("file_selection", { target: "batch-rename", paths: ["/"] }), "invalid-input"), "paths never accepted");
+  assert(await fails(invoke("rename_preview", { options: { search: "a", replace: "b", regex: false, case_sensitive: false, match_all: true, scope: "name", case: null, enumerate: false, include_files: true, include_folders: true } }), { rename: "empty-selection" }), "preview needs a selection");
+  assert(await fails(invoke("rename_execute", { id: 999 }), "stale"), "unknown plan refused");
+  assert((await invoke("rename_pending", {})) === null, "no interrupted rename");
+  assert(await fails(invoke("resize_start", { options: { size_name: "S", width: 10, height: 10, unit: "pixels", fit: "fit", shrink_only: true, ignore_orientation: true, format: "same", jpeg_quality: 90, keep_color_profile: true, file_name: "%1 (%2)" } }), "invalid-input"), "resize needs a selection");
+  assert(await fails(invoke("resize_cancel", { id: 5 }), "stale"), "unknown job refused");
+  // With LDU_MEASURE_DROP_* set, the host simulates a drop once a page becomes the target;
+  // the files are then renamed and resized for real through the same commands the UI uses.
+  async function dropped(target) {
+    await invoke("set_drop_target", { target });
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      const selection = await invoke("file_selection", { target });
+      if (selection.count > 0) return selection;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return null;
+  }
+  const renameSelection = await dropped("batch-rename");
+  if (renameSelection) {
+    const plan = await invoke("rename_preview", { options: { search: "photo", replace: "image", regex: false, case_sensitive: false, match_all: true, scope: "stem", case: "title", enumerate: false, include_files: true, include_folders: true } });
+    assert(plan.executable && plan.renames === renameSelection.count, "dropped files previewed");
+    const report = await invoke("rename_execute", { id: plan.plan });
+    assert(report.outcome === "completed" && report.renamed === plan.renames, "real rename completed");
+    assert(await fails(invoke("rename_execute", { id: plan.plan }), "stale"), "a plan executes once");
+  }
+  const resizeSelection = await dropped("image-resizer");
+  if (resizeSelection) {
+    const job = await invoke("resize_start", { options: { size_name: "Thumb", width: 8, height: 8, unit: "pixels", fit: "fit", shrink_only: true, ignore_orientation: true, format: "same", jpeg_quality: 90, keep_color_profile: true, file_name: "%1 (%2)" } });
+    let status;
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      status = await invoke("resize_status", {});
+      if (status && status.job === job && !status.running) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert(status && !status.running && status.results.some((r) => r.output), "real resize completed");
+  }
+  await invoke("set_drop_target", { target: null });
+  for (const id of ["text-transformations", "batch-rename", "image-resizer"]) {
+    await invoke("set_utility_enabled", { id, enabled: false });
+  }
+  assert(await fails(invoke("file_selection", { target: "image-resizer" }), "unavailable"), "disabling stops the utility");
 
   document.querySelector("button[aria-label='Edit shortcut']").click();
   await waitFor(() => document.querySelector("[role='dialog']"), "shortcut dialog opened");

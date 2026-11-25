@@ -13,6 +13,7 @@ import { Panel, SettingsCard, SettingsGroup } from "./layout";
 import {
   type Appearance,
   type Capability,
+  type DesktopBridge,
   type Snapshot,
   type Utility,
   type UtilityId,
@@ -22,6 +23,7 @@ import {
   storageNames,
 } from "./model";
 import type { Platform } from "./platform";
+import { BatchRenameTool, ImageResizerTool, TextTransformationsTool } from "./tools";
 
 export interface PageProps {
   snapshot: Snapshot;
@@ -33,7 +35,15 @@ export interface PageProps {
   setAppearance: (appearance: Appearance) => void;
   setMenuBar: (enabled: boolean) => void;
   refresh: () => void;
+  bridge: DesktopBridge;
+  announce: (message: string) => void;
 }
+
+const tools: Partial<Record<UtilityId, typeof TextTransformationsTool>> = {
+  "text-transformations": TextTransformationsTool,
+  "batch-rename": BatchRenameTool,
+  "image-resizer": ImageResizerTool,
+};
 
 const sessionNames: Record<Snapshot["session"], string> = {
   "mac-os": "macOS",
@@ -67,18 +77,32 @@ export function DashboardPage({ snapshot, heading, navigate, setUtility, busy }:
   const utilities = [...snapshot.utilities].sort((a, b) => sort === "status"
     ? Number(snapshot.settings.utilities[b.id]) - Number(snapshot.settings.utilities[a.id]) || a.name.localeCompare(b.name)
     : a.name.localeCompare(b.name));
+  const quick = utilities.filter((u) => u.id in tools && snapshot.settings.utilities[u.id]);
   return (
     <div className="page">
       <Title heading={heading}>Dashboard</Title>
       <div className="mb-4">
-        <InfoBar title="Foundation build">
-          All six utilities are registered. None is implemented yet, so turning one on only saves your preference.
+        <InfoBar title="Early build">
+          Batch Rename, Image Resizer and Text Transformations are ready. The other utilities are planned; turning one on only saves your preference.
         </InfoBar>
       </div>
       <div className="dash-grid">
         <div className="flex flex-col gap-4">
           <Panel title="Quick access">
-            <p className="panel-empty">No actions to show. Actions appear here when an enabled utility is implemented.</p>
+            {quick.length === 0
+              ? <p className="panel-empty">No actions to show. Turn on a ready utility to see it here.</p>
+              : (
+                <ul className="module-list">
+                  {quick.map((utility) => (
+                    <li key={utility.id} className="module-row">
+                      <button type="button" className="module-link focus-inset" onClick={() => navigate(utility.id)}>
+                        <Icon name={utilityIcons[utility.id]} className="icon icon-20 module-tile" />
+                        <span className="name">Open {utility.name}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
           </Panel>
           <Panel title="Shortcuts overview">
             <p className="panel-empty">No shortcuts to show. Global shortcuts are not available in this build.</p>
@@ -94,7 +118,7 @@ export function DashboardPage({ snapshot, heading, navigate, setUtility, busy }:
                 <button type="button" className="module-link focus-inset" onClick={() => navigate(utility.id)}>
                   <Icon name={utilityIcons[utility.id]} className="icon icon-20 module-tile" />
                   <span className="name">{utility.name}</span>
-                  <span className="t-caption t-secondary">Planned</span>
+                  <span className="t-caption t-secondary">{utility.id in tools ? "Ready" : "Planned"}</span>
                 </button>
                 <ToggleSwitch checked={snapshot.settings.utilities[utility.id]} stateText={false} label={`Enable ${utility.name}`}
                   disabled={busy || !snapshot.settings_writable} onChange={(on) => setUtility(utility.id, on)} />
@@ -185,7 +209,8 @@ export function DiagnosticsPage({ snapshot, heading, busy, refresh }: PageProps)
   );
 }
 
-export function UtilityPage({ snapshot, heading, busy, platform, setUtility, utility }: PageProps & { utility: Utility }) {
+export function UtilityPage({ snapshot, heading, busy, platform, setUtility, utility, bridge, announce }: PageProps & { utility: Utility }) {
+  const Tool = tools[utility.id];
   const [editing, setEditing] = useState<{ capability: Capability; opener: HTMLElement }>();
   const enabled = snapshot.settings.utilities[utility.id];
   const capabilities = [...utility.required.map((c) => [c, true] as const), ...utility.optional.map((c) => [c, false] as const)];
@@ -198,8 +223,8 @@ export function UtilityPage({ snapshot, heading, busy, platform, setUtility, uti
         <div>
           <p className="t-secondary m-0">{utility.description}</p>
           <div className="page-badges">
-            <PlannedBadge stage={utility.implementation_stage} />
-            {utility.id === "color-picker" && <Badge tone="neutral" icon="color-regular">Color math · Stage 2</Badge>}
+            {Tool ? <Badge tone="success" icon="checkmarkCircle-filled">Available</Badge> : <PlannedBadge stage={utility.implementation_stage} />}
+            {utility.id === "color-picker" && <Badge tone="neutral" icon="color-regular">Color math ready</Badge>}
           </div>
         </div>
       </div>
@@ -209,11 +234,19 @@ export function UtilityPage({ snapshot, heading, busy, platform, setUtility, uti
             onChange={(on) => setUtility(utility.id, on)} />
         </SettingsCard>
       </SettingsGroup>
-      <div className="mt-2">
-        <InfoBar title="Not implemented yet">
-          {utility.name} is planned for Stage {utility.implementation_stage}. Turning it on saves your preference. Nothing runs in the background.
-        </InfoBar>
-      </div>
+      {Tool && enabled && <Tool bridge={bridge} mac={platform === "mac"} announce={announce} />}
+      {Tool && !enabled && (
+        <div className="mt-2">
+          <InfoBar title={`Turn on ${utility.name} to use it`}>It runs only when you use it. Nothing runs in the background.</InfoBar>
+        </div>
+      )}
+      {!Tool && (
+        <div className="mt-2">
+          <InfoBar title="Not implemented yet">
+            {utility.name} is planned for Stage {utility.implementation_stage}. Turning it on saves your preference. Nothing runs in the background.
+          </InfoBar>
+        </div>
+      )}
       <SettingsGroup header="Requirements">
         {capabilities.map(([capability, required]) => (
           <SettingsCard key={capability} header={`${capabilityNames[capability]}${required ? "" : " (optional)"}`}
@@ -222,7 +255,7 @@ export function UtilityPage({ snapshot, heading, busy, platform, setUtility, uti
           </SettingsCard>
         ))}
       </SettingsGroup>
-      {plannedGroups[utility.id].map((group) => (
+      {!Tool && plannedGroups[utility.id].map((group) => (
         <SettingsGroup key={group.header} header={group.header}>
           {group.settings.map((setting) => {
             const headerId = `${utility.id}-${setting.key}`;

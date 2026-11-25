@@ -11,15 +11,20 @@ Independent, local-first desktop utility suite for macOS and Linux (ARM64 and x8
 - Stage 0: approved with conditions (`4a5dc8d`).
 - Stage 1 (foundation): implemented; **not qualified**. Platform-adaptive UI with native macOS chrome done. Open gates: Linux GLib advisory, missing target environments, native assistive-technology coverage. See [ROADMAP](docs/ROADMAP.md#stage-1-acceptance-criteria) and [evidence](docs/testing/PLATFORM_MATRIX.md).
 - Stage 1.1 stabilization: done (native warm-open stall fixed, Playwright port reuse fixed, toolbar hard edge accepted). Pending gates: Linux rebuild/smoke (no reachable VM or authorized Docker), macOS accessibility toggles (TCC refused `defaults write`), VoiceOver, Orca, Intel Mac, Linux x86-64, hosted CI. See [Stage 1.1 evidence](docs/testing/PLATFORM_MATRIX.md#stage-11-stabilization--25-november-2026).
-- Stage 2 (portable utilities) authorized alongside the pending gates; Linux production stays blocked by RUSTSEC-2024-0429.
+- Stage 2: Batch Rename, Image Resizer and Text Transformations implemented; Color Picker portable math implemented (UI, sampling, clipboard, history in Stage 3). Not qualified: same pending gates plus Linux execution of the new file paths. Linux production stays blocked by RUSTSEC-2024-0429. See [utility records](docs/utilities/README.md) and [Stage 2 evidence](docs/testing/PLATFORM_MATRIX.md#stage-2-portable-utilities--25-november-2026).
+- Stage 3 (Command Palette, Awake, Color Picker UI/sampling) not started. Rebrand to OmniToys deferred by the user after a naming-conflict check (an active same-category GitHub project named OmniToys exists).
 
 ## Architecture
 
-- `crates/core` (`ldu-core`): portable, toolkit-free. Registry (stable IDs, six MVP utilities), runtime lifecycle (lazy start, cancellation, cleanup), versioned settings store.
+- `crates/core` (`ldu-core`): portable, toolkit-free. Registry (stable IDs, six MVP utilities), runtime lifecycle (lazy start, cancellation, cleanup), versioned settings store, and Stage 2 modules `rename`, `resize`, `text`, `color`, `fsutil` (no-clobber primitives).
 - `apps/desktop/src-tauri` (`ldu-desktop`): Tauri 2 host. OS paths, session/capability detection, typed IPC, menu/menu bar, local event log. `measurement` feature is test-only. macOS native chrome in `native/Shell.swift` (built by `build.rs` with Xcode; public APIs only) bridged by `src/native_shell.rs` (closed routes, bounded escaped search).
 - `apps/desktop/ui`: bundled React + TypeScript + Tailwind dashboard, one component tree with platform-adaptive presentation ([ADR 0005](docs/architecture/adr/0005-platform-adaptive-presentation.md)): `data-platform="fluent"` (Linux, future Windows; `style.css`, modeled on upstream Settings XAML) or `"macos"` (Apple HIG; `presentation-macos.css`). Custom components in `controls.tsx`/`layout.tsx`; tokens only, no raw colors or sizes in components; icons in `icon-paths.ts` (Fluent System Icons, MIT). No component libraries. Never imitate native Liquid Glass with CSS blur, gradients or highlights; macOS glass comes only from native chrome. See [design record](docs/design/DESIGN.md).
 - `prototypes/`: Stage 0 probes, excluded from the workspace. Do not extend.
 - Docs: [ARCHITECTURE](docs/architecture/ARCHITECTURE.md), [ADRs](docs/architecture/adr/), [DECISIONS](docs/DECISIONS.md), [THREAT_MODEL](docs/security/THREAT_MODEL.md), [PERFORMANCE_BUDGETS](docs/PERFORMANCE_BUDGETS.md), [feasibility](docs/discovery/UTILITY_FEASIBILITY_MATRIX.md).
+
+## Utility implementation policy
+
+For every utility: inspect the pinned upstream source and tests first, evaluate maintained libraries and public OS APIs, write custom code only where they fall short, keep upstream parity where practical and document deviations. No Wine, Windows runtime, unapproved forks, needless external processes or cloud services. Record strategy, upstream references, reuse, dependencies, licenses and limits per utility in [docs/utilities](docs/utilities/README.md); keep [NOTICE.md](NOTICE.md) current. Paths for file utilities come only from a drop or the native file panel, never from the page.
 
 ## MVP (P0)
 

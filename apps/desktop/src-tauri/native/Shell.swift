@@ -196,6 +196,38 @@ public func lduShellDescribe(_ window: UnsafeMutableRawPointer) -> UnsafeMutable
     return strdup(summary)
 }
 
+public typealias LduFilesCallback = @convention(c) (UInt8, UnsafePointer<UInt8>?, Int) -> Void
+
+/// Shows the system open panel as a sheet on `window`. On confirmation the chosen paths are
+/// passed back once as NUL-separated bytes; cancelling reports nothing. `target` is echoed so
+/// the host knows which utility asked. Folders are offered only when `folders` is true.
+@_cdecl("ldu_choose_files")
+public func lduChooseFiles(
+    _ window: UnsafeMutableRawPointer,
+    _ target: UInt8,
+    _ folders: Bool,
+    _ callback: @escaping LduFilesCallback
+) {
+    let window = Unmanaged<NSWindow>.fromOpaque(window).takeUnretainedValue()
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = folders
+    panel.allowsMultipleSelection = true
+    panel.resolvesAliases = false
+    panel.prompt = "Choose"
+    panel.beginSheetModal(for: window) { response in
+        guard response == .OK else { return }
+        var bytes = [UInt8]()
+        for url in panel.urls where url.isFileURL {
+            bytes.append(contentsOf: Array(url.path.utf8))
+            bytes.append(0)
+        }
+        bytes.withUnsafeBufferPointer { buffer in
+            callback(target, buffer.baseAddress, buffer.count)
+        }
+    }
+}
+
 /// Test-only lifecycle probe: shell models still alive (one per open dashboard window).
 @_cdecl("ldu_shell_live")
 public func lduShellLive() -> Int32 {

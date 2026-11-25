@@ -99,6 +99,44 @@ pub fn page_loaded(window: &Webview, payload: &PageLoadPayload<'_>) {
     }
 }
 
+/// QA only: simulates a user drop of every file in LDU_MEASURE_DROP_RENAME /
+/// LDU_MEASURE_DROP_RESIZE once the page makes that utility the drop target.
+pub fn qa_drops(app: &AppHandle) {
+    use crate::work::DropTarget;
+    for (variable, target) in [
+        ("LDU_MEASURE_DROP_RENAME", DropTarget::BatchRename),
+        ("LDU_MEASURE_DROP_RESIZE", DropTarget::ImageResizer),
+    ] {
+        let Some(dir) = std::env::var_os(variable).map(PathBuf::from) else {
+            continue;
+        };
+        if !dir.is_absolute() {
+            continue;
+        }
+        let app = app.clone();
+        thread::spawn(move || {
+            for _ in 0..300 {
+                thread::sleep(Duration::from_millis(100));
+                let ready = app
+                    .state::<std::sync::Mutex<crate::AppState>>()
+                    .lock()
+                    .is_ok_and(|state| state.work.drop_target == Some(target));
+                if !ready {
+                    continue;
+                }
+                let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+                    .map(|entries| entries.filter_map(|e| e.ok().map(|e| e.path())).collect())
+                    .unwrap_or_default();
+                files.sort();
+                if crate::receive_files(&app, Some(target), files) {
+                    println!("ldu qa dropped {target:?}");
+                    return;
+                }
+            }
+        });
+    }
+}
+
 pub fn schedule(app: &AppHandle) {
     if std::env::var_os("LDU_MEASURE_QA").is_some() {
         return;

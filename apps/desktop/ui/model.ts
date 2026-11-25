@@ -74,6 +74,141 @@ export interface DesktopBridge {
   setMenuBar(enabled: boolean): Promise<Snapshot>;
   /** Mirrors the page route into native macOS chrome; rejected when there is none. */
   shellRoute(route: string): Promise<Snapshot>;
+  textTransform(transform: Transform, text: string): Promise<{ text: string }>;
+  /** Which file utility page receives dropped files. Paths never reach the page. */
+  setDropTarget(target: FileTarget | null): Promise<void>;
+  fileSelection(target: FileTarget): Promise<SelectionSummary>;
+  clearSelection(target: FileTarget): Promise<void>;
+  chooseFiles(target: FileTarget): Promise<void>;
+  renamePreview(options: RenameOptions): Promise<RenamePreview>;
+  renameExecute(id: number): Promise<RenameReport>;
+  renameCancel(): Promise<void>;
+  renamePending(): Promise<{ items: number } | null>;
+  renameRecover(restore: boolean): Promise<RenameReport | null>;
+  resizeStart(options: ResizeOptions): Promise<number>;
+  resizeStatus(): Promise<ResizeProgress | null>;
+  resizeCancel(id: number): Promise<void>;
+}
+
+export type FileTarget = "batch-rename" | "image-resizer";
+
+export const transforms = [
+  ["uppercase", "UPPERCASE"],
+  ["lowercase", "lowercase"],
+  ["title-case", "Title Case"],
+  ["sentence-case", "Sentence case"],
+  ["capitalize-words", "Capitalize Each Word"],
+  ["camel-case", "camelCase"],
+  ["pascal-case", "PascalCase"],
+  ["snake-case", "snake_case"],
+  ["kebab-case", "kebab-case"],
+  ["constant-case", "CONSTANT_CASE"],
+  ["trim-lines", "Trim spaces on each line"],
+  ["collapse-whitespace", "Collapse repeated spaces"],
+  ["remove-empty-lines", "Remove empty lines"],
+  ["sort-lines", "Sort lines (A–Z)"],
+  ["sort-lines-descending", "Sort lines (Z–A)"],
+  ["sort-lines-case-insensitive", "Sort lines, ignoring case"],
+  ["unique-lines", "Remove duplicate lines"],
+  ["reverse-lines", "Reverse line order"],
+  ["normalize-line-endings", "Use Unix line endings"],
+  ["json-pretty", "Format JSON"],
+  ["json-minify", "Minify JSON"],
+] as const;
+
+export type Transform = (typeof transforms)[number][0];
+
+export interface SelectionSummary {
+  count: number;
+  skipped: number;
+  names: string[];
+}
+
+export interface RenameOptions {
+  search: string;
+  replace: string;
+  regex: boolean;
+  case_sensitive: boolean;
+  match_all: boolean;
+  scope: "name" | "stem" | "extension";
+  case: "upper" | "lower" | "title" | "capitalize" | null;
+  enumerate: boolean;
+  include_files: boolean;
+  include_folders: boolean;
+}
+
+export type RenameStatus =
+  | "unchanged" | "rename" | "excluded" | "nested" | "unsupported" | "invalid-empty" | "invalid-reserved"
+  | "invalid-character" | "invalid-too-long" | "duplicate-target" | "target-exists";
+
+export interface RenameRow {
+  folder: string;
+  original: string;
+  renamed: string;
+  kind: "file" | "folder" | "symlink" | "other";
+  status: RenameStatus;
+}
+
+export interface RenamePreview {
+  plan: number;
+  rows: RenameRow[];
+  total: number;
+  renames: number;
+  blocked: number;
+  executable: boolean;
+}
+
+export type RenameOutcome =
+  | "completed" | "stale" | "cancelled" | "rolled-back" | "needs-recovery" | "pending-recovery" | "unsupported";
+
+export interface RenameReport {
+  outcome: RenameOutcome;
+  renamed: number;
+  unrestored: number;
+}
+
+export interface ResizeOptions {
+  size_name: string;
+  width: number;
+  height: number;
+  unit: "pixels" | "percent";
+  fit: "fit" | "fill" | "stretch";
+  shrink_only: boolean;
+  ignore_orientation: boolean;
+  format: "same" | "jpeg" | "png";
+  jpeg_quality: number;
+  keep_color_profile: boolean;
+  file_name: string;
+}
+
+export type ResizeFailure =
+  | "not-regular-file" | "too-large" | "unsupported-format" | "pixel-limit" | "decode" | "encode" | "output"
+  | "name-exhausted" | "cancelled";
+
+export interface ResizeResult {
+  source: string;
+  output: string | null;
+  width: number;
+  height: number;
+  failure: ResizeFailure | null;
+}
+
+export interface ResizeProgress {
+  job: number;
+  running: boolean;
+  done: number;
+  total: number;
+  results: ResizeResult[];
+}
+
+/** Host error codes as plain strings, e.g. "unavailable" or {"rename":"invalid-pattern"}. */
+export function errorCode(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object") {
+    const [key, value] = Object.entries(error)[0] ?? [];
+    if (key) return typeof value === "string" ? `${key}:${value}` : key;
+  }
+  return "unknown";
 }
 
 export const capabilityNames: Record<Capability, string> = {
