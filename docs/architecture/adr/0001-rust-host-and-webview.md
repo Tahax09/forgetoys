@@ -8,4 +8,4 @@
 
 **Alternatives considered** · A fully native UI would require distinct UI implementations or a cross-platform toolkit with separate accessibility and desktop integration work. A bundled browser runtime adds distribution size and maintenance overhead. A Tauri shell relies on the host's system webview and therefore requires platform-specific compatibility tests.
 
-**Consequences** · The packaged webview is a trust boundary. Test on WKWebView and WebKitGTK independently. The Linux GTK binding advisory is a production qualification blocker pending mitigation or a supported patched path. Reopen this decision if the security, memory or access gates fail. [Probe evidence](../../testing/PLATFORM_MATRIX.md).
+**Consequences** · The packaged webview is a trust boundary. Test on WKWebView and WebKitGTK independently. The Linux GTK binding advisory is a production qualification blocker pending mitigation or a supported patched path. Reopen this decision if the security, memory or access gates fail. Presentation per platform is defined in [ADR 0005](0005-platform-adaptive-presentation.md); one UI tree is kept. [Probe evidence](../../testing/PLATFORM_MATRIX.md).

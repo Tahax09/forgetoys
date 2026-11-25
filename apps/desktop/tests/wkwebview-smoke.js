@@ -28,11 +28,14 @@
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const snapshot = await invoke("dashboard_snapshot");
   assert(snapshot.utilities.length === 6, "six native utility records");
+  assert(snapshot.presentation.material === "opaque", "no native material without approval");
+  const expected = snapshot.session === "mac-os" ? "macos" : "fluent";
   assert(await rejected(invoke("set_utility_enabled", { id: "unknown", enabled: true }), "invalid-input"), "unknown utility rejected");
   assert(await rejected(invoke("set_appearance", { appearance: "dark", file: "fixture" }), "invalid-input"), "extra fields rejected");
   assert(await rejected(invoke("plugin:window|close", {})), "ungranted built-in command rejected");
 
   await waitFor(() => navButton("Color Picker"), "navigation rendered");
+  assert(document.documentElement.dataset.platform === expected, "platform presentation selected");
   document.querySelector(".skip").click();
   assert(document.activeElement === document.querySelector("main"), "skip action moves focus");
   navButton("Color Picker").click();

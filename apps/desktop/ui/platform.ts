@@ -3,6 +3,11 @@
 // order (Apple HIG); Linux desktops use text labels in Ctrl, Alt, Super, Shift order.
 export type Platform = "mac" | "linux";
 
+/** Presentation family: Apple HIG on macOS, Fluent 2 elsewhere (Linux now, Windows later). */
+export function presentationFor(platform: Platform): "macos" | "fluent" {
+  return platform === "mac" ? "macos" : "fluent";
+}
+
 export function detectPlatform(session?: string): Platform {
   if (session === "mac-os") return "mac";
   if (session) return "linux";

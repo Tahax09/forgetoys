@@ -5,12 +5,15 @@ import type { Route } from "../ui/catalog";
 import { Dashboard } from "../ui/dashboard";
 import type { Snapshot } from "../ui/model";
 import { fixtureBridge } from "./fixture";
+import { detectPlatform, presentationFor } from "../ui/platform";
 import "../ui/style.css";
+import "../ui/presentation-macos.css";
 
 const query = new URLSearchParams(location.search);
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing browser test root");
 document.documentElement.dataset.appearance = "system";
+document.documentElement.dataset.platform = presentationFor(detectPlatform(query.get("session") ?? "mac-os"));
 createRoot(root).render(
   <Dashboard initialRoute={(query.get("route") ?? "dashboard") as Route} bridge={fixtureBridge({
     session: (query.get("session") ?? "mac-os") as Snapshot["session"],

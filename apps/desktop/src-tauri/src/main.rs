@@ -8,16 +8,16 @@ mod platform;
 use ldu_core::{
     registry::{Capability, CapabilityState, CapabilityStatus, Utility, UTILITIES},
     runtime::Runtime,
-    settings::{LoadStatus, Loaded, Settings, Store},
+    settings::{Appearance, LoadStatus, Loaded, Settings, Store},
 };
 use local_log::{Event, LocalLog};
-use platform::{Paths, Session};
+use platform::{Paths, Presentation, Session};
 use serde::Serialize;
 use std::sync::Mutex;
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     webview::NewWindowResponse,
-    AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Manager, RunEvent, Theme, WebviewUrl, WebviewWindowBuilder,
 };
 
 const DASHBOARD: &str = "dashboard";
@@ -29,6 +29,7 @@ struct AppState {
     store: Option<Store>,
     log: Option<LocalLog>,
     session: Session,
+    presentation: Presentation,
     capabilities: Vec<CapabilityStatus>,
     runtime: Runtime,
     menu_bar_active: bool,
@@ -42,6 +43,7 @@ pub struct Snapshot {
     utilities: &'static [Utility],
     capabilities: Vec<CapabilityStatus>,
     session: Session,
+    presentation: Presentation,
     version: &'static str,
     arch: &'static str,
     menu_bar_active: bool,
@@ -63,6 +65,7 @@ impl AppState {
             status: LoadStatus::ReadOnlyStorageError,
         });
         let session = Session::current();
+        let presentation = Presentation::current(session);
         let capabilities = session.capabilities();
         let mut runtime = Runtime::default();
         for status in &capabilities {
@@ -76,6 +79,7 @@ impl AppState {
             store,
             log,
             session,
+            presentation,
             capabilities,
             runtime,
             menu_bar_active: false,
@@ -97,6 +101,7 @@ impl AppState {
             utilities: &UTILITIES,
             capabilities: self.capabilities.clone(),
             session: self.session,
+            presentation: self.presentation,
             version: env!("CARGO_PKG_VERSION"),
             arch: std::env::consts::ARCH,
             menu_bar_active: self.menu_bar_active,
@@ -156,18 +161,41 @@ impl AppState {
     }
 }
 
+/// Native window appearance follows the saved theme so window controls, menus and
+/// scroll bars match the dashboard (public NSWindow.appearance through Tauri).
+pub fn native_theme(appearance: Appearance) -> Option<Theme> {
+    match appearance {
+        Appearance::System => None,
+        Appearance::Light => Some(Theme::Light),
+        Appearance::Dark => Some(Theme::Dark),
+    }
+}
+
 fn dashboard(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(DASHBOARD) {
         window.show()?;
         return window.set_focus();
     }
-    WebviewWindowBuilder::new(app, DASHBOARD, WebviewUrl::App("index.html".into()))
+    let appearance = app
+        .state::<Mutex<AppState>>()
+        .lock()
+        .map(|state| state.loaded.settings.appearance)
+        .unwrap_or_default();
+    let builder = WebviewWindowBuilder::new(app, DASHBOARD, WebviewUrl::App("index.html".into()))
         .title("Local Desktop Utilities")
         .inner_size(1050.0, 720.0)
         .min_inner_size(420.0, 460.0)
+        .theme(native_theme(appearance))
         .on_navigation(ipc::trusted_url)
-        .on_new_window(|_, _| NewWindowResponse::Deny)
-        .build()?;
+        .on_new_window(|_, _| NewWindowResponse::Deny);
+    // Unified toolbar: content extends under a transparent title bar with native window
+    // controls (public fullSizeContentView). The WebView itself stays opaque.
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(20.0, 26.0));
+    builder.build()?;
     Ok(())
 }
 

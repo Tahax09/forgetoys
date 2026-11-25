@@ -16,7 +16,7 @@ Independent, local-first desktop utility suite for macOS and Linux (ARM64 and x8
 
 - `crates/core` (`ldu-core`): portable, toolkit-free. Registry (stable IDs, six MVP utilities), runtime lifecycle (lazy start, cancellation, cleanup), versioned settings store.
 - `apps/desktop/src-tauri` (`ldu-desktop`): Tauri 2 host. OS paths, session/capability detection, typed IPC, menu/menu bar, local event log. `measurement` feature is test-only.
-- `apps/desktop/ui`: bundled React + TypeScript + Tailwind dashboard. Fluent 2 shell modeled on upstream Settings; custom components in `controls.tsx`/`layout.tsx`, tokens in `style.css` (no raw colors or sizes in components), icons in `icon-paths.ts` (Fluent System Icons, MIT; add glyphs only as needed). No component libraries. See [design record](docs/design/DESIGN.md).
+- `apps/desktop/ui`: bundled React + TypeScript + Tailwind dashboard, one component tree with platform-adaptive presentation ([ADR 0005](docs/architecture/adr/0005-platform-adaptive-presentation.md)): `data-platform="fluent"` (Linux, future Windows; `style.css`, modeled on upstream Settings XAML) or `"macos"` (Apple HIG; `presentation-macos.css`). Custom components in `controls.tsx`/`layout.tsx`; tokens only, no raw colors or sizes in components; icons in `icon-paths.ts` (Fluent System Icons, MIT). No component libraries. Never imitate native Liquid Glass with CSS blur. See [design record](docs/design/DESIGN.md).
 - `prototypes/`: Stage 0 probes, excluded from the workspace. Do not extend.
 - Docs: [ARCHITECTURE](docs/architecture/ARCHITECTURE.md), [ADRs](docs/architecture/adr/), [DECISIONS](docs/DECISIONS.md), [THREAT_MODEL](docs/security/THREAT_MODEL.md), [PERFORMANCE_BUDGETS](docs/PERFORMANCE_BUDGETS.md), [feasibility](docs/discovery/UTILITY_FEASIBILITY_MATRIX.md).
 
@@ -35,7 +35,7 @@ Rust 1.100 (workspace `rust-version`), Tauri 2, Node 22, React 19, TypeScript st
 - IPC: named commands only, dashboard window label and bundled origin, strict `deny_unknown_fields` input, host-side validation. Restrictive CSP (no inline script or style). A new command needs ACL, `build.rs` manifest and tests.
 - Logs: finite event enum only, never payloads, paths, pixels or clipboard data.
 - Dependencies: no advisory suppression, blind overrides or unapproved forks. Justify each new dependency; no overlapping UI libraries.
-- Residual security risk needs explicit user approval.
+- Residual security risk needs explicit user approval. Pending: `macos-private-api` (transparent WebView for native Liquid Glass/vibrancy) is not approved; keep `TRANSPARENT_WEBVIEW_APPROVED = false`.
 
 ## Verification (before every code commit)
 

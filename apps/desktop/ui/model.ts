@@ -55,6 +55,11 @@ export interface Snapshot {
   utilities: Utility[];
   capabilities: CapabilityStatus[];
   session: "mac-os" | "x11" | "wayland" | "unknown";
+  presentation: {
+    material: "opaque" | "vibrancy" | "liquid-glass";
+    detail: string;
+    os_major: number | null;
+  };
   version: string;
   arch: string;
   menu_bar_active: boolean;

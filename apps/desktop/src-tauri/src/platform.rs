@@ -6,6 +6,65 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Window material plan for the macOS presentation. Native Liquid Glass (macOS 26+) and
+/// NSVisualEffectView vibrancy (macOS 14-15) are only visible behind a transparent WebView,
+/// which Tauri exposes solely through its `macos-private-api` feature (private WKWebView
+/// `drawsBackground` key). That feature is not approved, so the dashboard stays opaque.
+pub const TRANSPARENT_WEBVIEW_APPROVED: bool = false;
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum WindowMaterial {
+    Opaque,
+    Vibrancy,
+    LiquidGlass,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+pub struct Presentation {
+    pub material: WindowMaterial,
+    pub detail: &'static str,
+    pub os_major: Option<u32>,
+}
+
+pub fn plan_material(
+    os_major: Option<u32>,
+    transparent_approved: bool,
+) -> (WindowMaterial, &'static str) {
+    match os_major {
+        None => (WindowMaterial::Opaque, "Opaque surfaces. Native window materials are macOS only."),
+        Some(_) if !transparent_approved => (
+            WindowMaterial::Opaque,
+            "Opaque surfaces. Native materials need a transparent WebView (private API), which is not approved.",
+        ),
+        Some(major) if major >= 26 => (WindowMaterial::LiquidGlass, "Native Liquid Glass (NSGlassEffectView)."),
+        Some(_) => (WindowMaterial::Vibrancy, "Native vibrancy (NSVisualEffectView)."),
+    }
+}
+
+impl Presentation {
+    pub fn current(session: Session) -> Self {
+        let os_major = (session == Session::MacOs).then(macos_major).flatten();
+        let (material, detail) = plan_material(os_major, TRANSPARENT_WEBVIEW_APPROVED);
+        Self {
+            material,
+            detail,
+            os_major,
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_major() -> Option<u32> {
+    let version = objc2_foundation::NSProcessInfo::processInfo().operatingSystemVersion();
+    u32::try_from(version.majorVersion).ok()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn macos_major() -> Option<u32> {
+    None
+}
+
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Session {
@@ -156,6 +215,17 @@ impl Paths {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn materials_are_availability_gated_and_opaque_without_approval() {
+        for major in [14, 15, 26, 27] {
+            assert_eq!(plan_material(Some(major), false).0, WindowMaterial::Opaque);
+        }
+        assert_eq!(plan_material(None, true).0, WindowMaterial::Opaque);
+        assert_eq!(plan_material(Some(15), true).0, WindowMaterial::Vibrancy);
+        assert_eq!(plan_material(Some(26), true).0, WindowMaterial::LiquidGlass);
+        assert_eq!(plan_material(Some(27), true).0, WindowMaterial::LiquidGlass);
+    }
 
     #[test]
     fn wayland_wins_even_when_xwayland_is_active() {

@@ -42,6 +42,9 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
     storage: options.readOnly ? "read-only-future-version" : "default",
     settings_writable: !options.readOnly,
     session,
+    presentation: session === "mac-os"
+      ? { material: "opaque", detail: "Opaque surfaces. Native materials need a transparent WebView (private API), which is not approved.", os_major: 27 }
+      : { material: "opaque", detail: "Opaque surfaces. Native window materials are macOS only.", os_major: null },
     arch: "aarch64",
     version: "0.1.0",
     menu_bar_active: false,

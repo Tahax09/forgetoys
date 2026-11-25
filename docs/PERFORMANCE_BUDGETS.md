@@ -32,3 +32,5 @@ Release build with the test-only `measurement` feature, Fluent 2 dashboard (comm
 | Zero idle outbound network | 0 inet sockets in the host tree at dashboard-open and twice in background | Met for sockets; no packet capture |
 
 Deviations: sampling windows are shorter than the five-minute budget method; Linux, Intel Mac and long-run measurements are pending.
+
+Re-run after the platform-adaptive presentation (macOS presentation, opaque, native overlay title bar), 25 November 2026, load average ~10: cold 606–820 ms, warm 158–280 ms, footprint 92 MB dashboard / 55 MB background, background CPU 0.0 %, RSS 215 / 106 MB, 0 inet sockets. No measurable change from the Fluent build; WebKit GPU helper stays ~16 MB.

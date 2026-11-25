@@ -322,11 +322,19 @@ export function ShortcutDialog({
   }
 
   return (
-    <Dialog title="Activation shortcut" onClose={onClose} opener={opener} footer={<>
-      <button type="button" className="btn btn-accent" disabled={!available || !valid}>Save</button>
-      <button type="button" className="btn" onClick={() => setChord({ modifiers: [] })}>Reset</button>
-      <button type="button" className="btn" onClick={onClose}>Cancel</button>
-    </>}>
+    <Dialog title="Activation shortcut" onClose={onClose} opener={opener} footer={platform === "mac"
+      // Apple HIG: secondary action leading, Cancel then the default button trailing.
+      ? <>
+        <button type="button" className="btn" data-leading="true" onClick={() => setChord({ modifiers: [] })}>Reset</button>
+        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn btn-accent" disabled={!available || !valid}>Save</button>
+      </>
+      // Fluent ContentDialog: primary first.
+      : <>
+        <button type="button" className="btn btn-accent" disabled={!available || !valid}>Save</button>
+        <button type="button" className="btn" onClick={() => setChord({ modifiers: [] })}>Reset</button>
+        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+      </>}>
       <p id="shortcut-instructions" className="t-secondary m-0">Press a key combination to change this shortcut.</p>
       <button type="button" className="key-preview focus-inset w-full" data-autofocus
         aria-describedby="shortcut-instructions shortcut-preview-state" onKeyDown={capture}>

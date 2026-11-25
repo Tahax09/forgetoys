@@ -42,6 +42,12 @@ const sessionNames: Record<Snapshot["session"], string> = {
   unknown: "Unknown desktop session",
 };
 
+const materialNames: Record<Snapshot["presentation"]["material"], string> = {
+  opaque: "Opaque",
+  vibrancy: "Native vibrancy",
+  "liquid-glass": "Native Liquid Glass",
+};
+
 function Title({ heading, children }: { heading: PageProps["heading"]; children: string }) {
   return <h1 ref={heading} tabIndex={-1} className="t-title page-header">{children}</h1>;
 }
@@ -164,6 +170,8 @@ export function DiagnosticsPage({ snapshot, heading, busy, refresh }: PageProps)
           <div><dt>Storage</dt><dd>{storageNames[snapshot.storage]}</dd></div>
           <div><dt>Local event log</dt><dd>{snapshot.logging_active ? "Active" : "Unavailable"}</dd></div>
           <div><dt>Menu bar item</dt><dd>{snapshot.menu_bar_active ? "Active" : "Inactive"}</dd></div>
+          {snapshot.presentation.os_major !== null && <div><dt>macOS version</dt><dd>{snapshot.presentation.os_major}</dd></div>}
+          <div><dt>Window material</dt><dd>{materialNames[snapshot.presentation.material]}. {snapshot.presentation.detail}</dd></div>
         </dl>
       </SettingsGroup>
       <SettingsGroup header="Capabilities">

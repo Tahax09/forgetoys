@@ -7,6 +7,8 @@
     "allow-dashboard-snapshot",
     "allow-set-utility-enabled",
     "allow-set-appearance",
-    "allow-set-menu-bar"
+    "allow-set-menu-bar",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize"
   ]
 }

@@ -1,6 +1,8 @@
 # Dashboard design
 
-**Status** · Stage 1 UI amendment, 24 November 2026. Fluent 2 settings shell modeled on the upstream PowerToys Settings app at the Stage 0 pin [`e84973c`](https://github.com/microsoft/PowerToys/tree/e84973c4f3724eeedd34d836559dac32734c3e22/src/settings-ui/Settings.UI/SettingsXAML). Independent branding: working title, original four-square mark, no Microsoft logos, product names or module artwork.
+**Platform-adaptive presentation (25 November 2026, [ADR 0005](../architecture/adr/0005-platform-adaptive-presentation.md)).** One React tree, two presentations selected by `data-platform`: `fluent` (Linux, future Windows) as described below, and `macos` (`ui/presentation-macos.css`): floating sidebar, unified toolbar under a native overlay title bar, grouped settings boxes, sheets with HIG button order, capsule badges, macOS switch and pop-up styling, 13 px type, `AccentColor`, Increase Contrast and Reduce Transparency handling. All macOS surfaces are **opaque web rendering**; no native material is visible because Tauri's glass and vibrancy sit below an opaque WebView (see ADR 0005). The CSS layer is the interim and fallback macOS presentation; the native macOS 27 redesign is tracked separately.
+
+**Fluent status** · Stage 1 UI amendment, 24 November 2026. Fluent 2 settings shell modeled on the upstream PowerToys Settings app at the Stage 0 pin [`e84973c`](https://github.com/microsoft/PowerToys/tree/e84973c4f3724eeedd34d836559dac32734c3e22/src/settings-ui/Settings.UI/SettingsXAML). Independent branding: working title, original four-square mark, no Microsoft logos, product names or module artwork.
 
 ## Upstream reference and fidelity
 
@@ -74,6 +76,6 @@ npm run test:visual          # Playwright: Chromium + WebKit, 68 tests
 npm run test:visual:update   # regenerate baselines after an intended change
 ```
 
-Baselines live in [`tests/visual/baselines`](../../apps/desktop/tests/visual/baselines) per OS and engine (`darwin-chromium`, `darwin-webkit`): all nine pages in light and dark, compact/minimal/420 px windows, 2× HiDPI, open combo box, search suggestions, shortcut dialog, navigation overlay and read-only state. The suite also runs axe-core (WCAG 2.0/2.1/2.2 A and AA tags) on every page and open popup, keyboard flows, 200% zoom reflow, write failure and read-only handling. Evidence and gaps are tracked in the [platform matrix](../testing/PLATFORM_MATRIX.md).
+The suite now runs both presentations (120 tests per run; 54 baselines per engine, prefixed `macos-` and `fluent-`). Baselines live in [`tests/visual/baselines`](../../apps/desktop/tests/visual/baselines) per OS and engine (`darwin-chromium`, `darwin-webkit`): all nine pages in light and dark, compact/minimal/420 px windows, 2× HiDPI, open combo box, search suggestions, shortcut dialog, navigation overlay and read-only state. The suite also runs axe-core (WCAG 2.0/2.1/2.2 A and AA tags) on every page and open popup, keyboard flows, 200% zoom reflow, write failure and read-only handling. Evidence and gaps are tracked in the [platform matrix](../testing/PLATFORM_MATRIX.md).
 
 Limitations: automated contrast checks cover rendered combinations only; no VoiceOver or Orca pass yet; Linux visual baselines and distro WebKitGTK screenshots are not recorded; screenshot comparison against a running upstream Windows build was not possible (no Windows environment), so fidelity was checked against XAML metrics and the WinUI theme resources.

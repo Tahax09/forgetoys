@@ -130,6 +130,8 @@ pub fn set_appearance(
             let mut settings = state.loaded.settings.clone();
             settings.appearance = input.appearance;
             state.persist(settings)?;
+            // The preference is saved; a failure to restyle native chrome is cosmetic.
+            let _ = window.set_theme(crate::native_theme(input.appearance));
             Ok(state.snapshot())
         },
     )

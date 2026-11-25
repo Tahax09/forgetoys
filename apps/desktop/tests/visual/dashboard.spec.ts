@@ -6,6 +6,8 @@ import { type Page, expect, test } from "@playwright/test";
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const routes = ["dashboard", "general", "diagnostics", "command-palette", "batch-rename", "image-resizer", "text-transformations", "awake", "color-picker"];
 const schemes = ["light", "dark"] as const;
+// Presentation follows the reported session: macOS uses Apple HIG, Linux uses Fluent 2.
+const presentations = [["macos", "session=mac-os"], ["fluent", "session=wayland"]] as const;
 
 async function open(page: Page, query: string) {
   await page.goto(`/tests/browser.html?${query}`);
@@ -32,16 +34,17 @@ async function noHorizontalOverflow(page: Page) {
   expect(overflow).toBe(false);
 }
 
-for (const scheme of schemes) {
-  test.describe(`${scheme} theme`, () => {
+for (const [presentation, session] of presentations) for (const scheme of schemes) {
+  test.describe(`${presentation} ${scheme}`, () => {
     test.use({ colorScheme: scheme });
     for (const route of routes) {
       test(`${route} matches baseline and passes axe`, async ({ page }) => {
-        await open(page, `route=${route}${route === "diagnostics" ? "&states" : ""}`);
+        await open(page, `${session}&route=${route}${route === "diagnostics" ? "&states" : ""}`);
         // The page scrolls inside <main>; grow the viewport so the baseline covers every card.
         const height = await page.evaluate(() => (document.querySelector("main")?.scrollHeight ?? 752) + 48);
         await page.setViewportSize({ width: 1280, height: Math.max(800, height) });
-        await expect(page).toHaveScreenshot(`${route}-${scheme}.png`);
+        await expect(page.locator("html")).toHaveAttribute("data-platform", presentation);
+        await expect(page).toHaveScreenshot(`${presentation}-${route}-${scheme}.png`);
         expect(await axe(page)).toEqual([]);
       });
     }
@@ -49,22 +52,40 @@ for (const scheme of schemes) {
 }
 
 test.describe("window sizes and scaling", () => {
-  for (const [name, width, height] of [["compact", 900, 700], ["minimal", 560, 760], ["minimum-window", 420, 460]] as const) {
-    test(`${name} layout has no horizontal overflow`, async ({ page }) => {
-      await page.setViewportSize({ width, height });
-      await open(page, "route=color-picker");
-      await noHorizontalOverflow(page);
-      await expect(page).toHaveScreenshot(`color-picker-${name}.png`);
+  for (const [presentation, session] of presentations) {
+    for (const [name, width, height] of [["compact", 900, 700], ["minimal", 560, 760], ["minimum-window", 420, 460]] as const) {
+      test(`${presentation} ${name} layout has no horizontal overflow`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await open(page, `${session}&route=color-picker`);
+        await noHorizontalOverflow(page);
+        await expect(page).toHaveScreenshot(`${presentation}-color-picker-${name}.png`);
+      });
+    }
+
+    test(`${presentation} HiDPI rendering at 2x`, async ({ browser }) => {
+      const context = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 1100, height: 720 } });
+      const page = await context.newPage();
+      await open(page, `${session}&route=general`);
+      await expect(page).toHaveScreenshot(`${presentation}-general-2x.png`);
+      await context.close();
+    });
+
+    test(`${presentation} shortcut sheet and theme menu`, async ({ page }) => {
+      await open(page, `${session}&route=general`);
+      await page.getByRole("button", { name: /App theme/ }).click();
+      await expect(page.getByRole("listbox")).toBeVisible();
+      await expect(page).toHaveScreenshot(`${presentation}-theme-menu.png`);
+      expect(await axe(page)).toEqual([]);
+      await page.keyboard.press("Escape");
+      await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Color Picker" }).click();
+      await page.getByRole("button", { name: "Edit shortcut" }).click();
+      await page.keyboard.press("Control+Alt+K");
+      await expect(page).toHaveScreenshot(`${presentation}-shortcut-dialog.png`);
+      expect(await axe(page)).toEqual([]);
+      const labels = await page.getByRole("dialog").locator(".dialog-footer button").allTextContents();
+      expect(labels).toEqual(presentation === "macos" ? ["Reset", "Cancel", "Save"] : ["Save", "Reset", "Cancel"]);
     });
   }
-
-  test("HiDPI rendering at 2x", async ({ browser }) => {
-    const context = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 1100, height: 720 } });
-    const page = await context.newPage();
-    await open(page, "route=general");
-    await expect(page).toHaveScreenshot("general-2x.png");
-    await context.close();
-  });
 
   test("200% text zoom reflows without horizontal scrolling", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 800 });
@@ -82,7 +103,7 @@ test.describe("interaction states", () => {
     await expect(search).toBeFocused();
     await search.pressSequentially("history");
     await expect(page.getByRole("listbox", { name: "Search suggestions" })).toBeVisible();
-    await expect(page).toHaveScreenshot("search-suggestions.png");
+    await expect(page).toHaveScreenshot("macos-search-suggestions.png");
     expect(await axe(page)).toEqual([]);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
@@ -106,7 +127,7 @@ test.describe("interaction states", () => {
     await combo.focus();
     await page.keyboard.press("ArrowDown");
     await expect(page.getByRole("listbox")).toBeVisible();
-    await expect(page).toHaveScreenshot("theme-dropdown-open.png");
+    await expect(page).toHaveScreenshot("macos-theme-dropdown-open.png");
     expect(await axe(page)).toEqual([]);
     await page.keyboard.press("End");
     await page.keyboard.press("Enter");
@@ -134,7 +155,7 @@ test.describe("interaction states", () => {
     await expect(dialog.locator("kbd")).toHaveText(["⌃", "⌥", "K"]);
     await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
     await expect(dialog).toContainText("Shortcuts are unavailable");
-    await expect(page).toHaveScreenshot("shortcut-dialog.png");
+    await expect(page).toHaveScreenshot("macos-shortcut-dialog-focus.png");
     expect(await axe(page)).toEqual([]);
     for (let i = 0; i < 4; i += 1) await page.keyboard.press(tabKey(browserName));
     expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
@@ -169,13 +190,28 @@ test.describe("interaction states", () => {
     await expect(page.locator("h1")).toHaveText("Awake");
   });
 
-  test("compact pane exposes names and overlay closes on Escape", async ({ page }) => {
+  test("Linux search uses Ctrl+F", async ({ page }) => {
+    await open(page, "session=x11&route=dashboard");
+    await page.keyboard.press("Control+f");
+    await expect(page.getByRole("combobox", { name: "Search utilities and settings" })).toBeFocused();
+  });
+
+  test("macOS sidebar collapses into an overlay on narrow windows", async ({ page }) => {
+    await page.setViewportSize({ width: 700, height: 700 });
+    await open(page, "session=mac-os&route=dashboard");
+    await expect(page.locator("nav")).toHaveAttribute("data-mode", "hidden");
+    await page.getByRole("button", { name: "Navigation" }).click();
+    await expect(page.locator("nav")).toHaveAttribute("data-mode", "overlay");
+    await expect(page).toHaveScreenshot("macos-nav-overlay.png");
+  });
+
+  test("Fluent compact pane exposes names and overlay closes on Escape", async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 700 });
-    await open(page, "route=dashboard");
+    await open(page, "session=wayland&route=dashboard");
     await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Color Picker" })).toBeVisible();
     await page.getByRole("button", { name: "Navigation" }).click();
     await expect(page.locator("nav")).toHaveAttribute("data-mode", "overlay");
-    await expect(page).toHaveScreenshot("nav-overlay.png");
+    await expect(page).toHaveScreenshot("fluent-nav-overlay.png");
     await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "General" }).focus();
     await page.keyboard.press("Escape");
     await expect(page.locator("nav")).toHaveAttribute("data-mode", "compact");
@@ -193,6 +229,6 @@ test.describe("interaction states", () => {
     await open(page, "route=general&readonly");
     await expect(page.getByText("Settings are read-only")).toBeVisible();
     await expect(page.getByRole("button", { name: /App theme/ })).toBeDisabled();
-    await expect(page).toHaveScreenshot("general-read-only.png");
+    await expect(page).toHaveScreenshot("macos-general-read-only.png");
   });
 });

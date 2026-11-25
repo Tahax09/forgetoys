@@ -1,0 +1,256 @@
+/* SPDX-License-Identifier: MIT */
+/* macOS presentation (Apple HIG). Same DOM and components as the Fluent presentation; only
+   tokens and visual treatment change. Surfaces are opaque: native Liquid Glass / vibrancy is
+   not simulated with CSS blur (see docs/design/DESIGN.md). */
+
+:root[data-platform="macos"] {
+  --toolbar: var(--size-520);
+  --sidebar-width: var(--size-2200);
+  --bg: #f6f6f6;
+  --sidebar: #ebebeb;
+  --card: #ffffff;
+  --card-secondary: #fafafa;
+  --card-stroke: rgb(0 0 0 / 0.07);
+  --text-1: rgb(0 0 0 / 0.86);
+  --text-2: rgb(0 0 0 / 0.62);
+  --text-disabled: rgb(0 0 0 / 0.3);
+  --subtle-hover: rgb(0 0 0 / 0.05);
+  --subtle-pressed: rgb(0 0 0 / 0.08);
+  --selection: rgb(0 0 0 / 0.09);
+  --control: #ffffff;
+  --control-hover: #ffffff;
+  --control-pressed: #f0f0f0;
+  --control-disabled: rgb(0 0 0 / 0.03);
+  --control-stroke: rgb(0 0 0 / 0.14);
+  --control-stroke-bottom: rgb(0 0 0 / 0.2);
+  --field: rgb(0 0 0 / 0.05);
+  --track-off: rgb(0 0 0 / 0.11);
+  --knob: #ffffff;
+  --divider: rgb(0 0 0 / 0.09);
+  --accent: #007aff;
+  --flyout: #f6f6f6;
+  --flyout-stroke: rgb(0 0 0 / 0.12);
+  --smoke: rgb(0 0 0 / 0.14);
+  --shadow-flyout: 0 10px 30px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.05);
+  --shadow-dialog: 0 18px 50px rgb(0 0 0 / 0.25);
+  --shadow-sidebar: 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-control: 0 1px 1px rgb(0 0 0 / 0.06);
+  --shadow-knob: 0 1px 2px rgb(0 0 0 / 0.3);
+  --knob-on: #ffffff;
+  --attention-bg: rgb(0 0 0 / 0.04);
+  --neutral-bg: rgb(0 0 0 / 0.06);
+}
+
+/* System accent where WebKit exposes it; darker mix keeps white text above 4.5:1. */
+@supports (color: AccentColor) {
+  :root[data-platform="macos"] { --accent: AccentColor; }
+}
+:root[data-platform="macos"] { --accent-strong: color-mix(in srgb, var(--accent) 82%, black); --on-accent: #ffffff; }
+
+:root[data-platform="macos"][data-appearance="dark"] {
+  --bg: #1e1e1e;
+  --sidebar: #262626;
+  --card: #2a2a2a;
+  --card-secondary: #303030;
+  --card-stroke: rgb(255 255 255 / 0.07);
+  --text-1: rgb(255 255 255 / 0.88);
+  --text-2: rgb(255 255 255 / 0.62);
+  --text-disabled: rgb(255 255 255 / 0.3);
+  --subtle-hover: rgb(255 255 255 / 0.06);
+  --subtle-pressed: rgb(255 255 255 / 0.1);
+  --selection: rgb(255 255 255 / 0.1);
+  --control: #4a4a4a;
+  --control-hover: #525252;
+  --control-pressed: #5a5a5a;
+  --control-disabled: rgb(255 255 255 / 0.05);
+  --control-stroke: rgb(255 255 255 / 0.08);
+  --control-stroke-bottom: rgb(255 255 255 / 0.08);
+  --field: rgb(255 255 255 / 0.08);
+  --track-off: rgb(255 255 255 / 0.16);
+  --knob: #e8e8e8;
+  --divider: rgb(255 255 255 / 0.09);
+  --flyout: #2e2e2e;
+  --flyout-stroke: rgb(255 255 255 / 0.1);
+  --smoke: rgb(0 0 0 / 0.3);
+  --shadow-flyout: 0 10px 30px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(0 0 0 / 0.4);
+  --shadow-dialog: 0 18px 50px rgb(0 0 0 / 0.55);
+  --shadow-sidebar: 0 1px 3px rgb(0 0 0 / 0.4);
+  --shadow-control: 0 1px 1px rgb(0 0 0 / 0.2);
+  --attention-bg: rgb(255 255 255 / 0.05);
+  --neutral-bg: rgb(255 255 255 / 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-platform="macos"][data-appearance="system"] {
+    --bg: #1e1e1e;
+    --sidebar: #262626;
+    --card: #2a2a2a;
+    --card-secondary: #303030;
+    --card-stroke: rgb(255 255 255 / 0.07);
+    --text-1: rgb(255 255 255 / 0.88);
+    --text-2: rgb(255 255 255 / 0.62);
+    --text-disabled: rgb(255 255 255 / 0.3);
+    --subtle-hover: rgb(255 255 255 / 0.06);
+    --subtle-pressed: rgb(255 255 255 / 0.1);
+    --selection: rgb(255 255 255 / 0.1);
+    --control: #4a4a4a;
+    --control-hover: #525252;
+    --control-pressed: #5a5a5a;
+    --control-disabled: rgb(255 255 255 / 0.05);
+    --control-stroke: rgb(255 255 255 / 0.08);
+    --control-stroke-bottom: rgb(255 255 255 / 0.08);
+    --field: rgb(255 255 255 / 0.08);
+    --track-off: rgb(255 255 255 / 0.16);
+    --knob: #e8e8e8;
+    --divider: rgb(255 255 255 / 0.09);
+    --flyout: #2e2e2e;
+    --flyout-stroke: rgb(255 255 255 / 0.1);
+    --smoke: rgb(0 0 0 / 0.3);
+    --shadow-flyout: 0 10px 30px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(0 0 0 / 0.4);
+    --shadow-dialog: 0 18px 50px rgb(0 0 0 / 0.55);
+    --shadow-sidebar: 0 1px 3px rgb(0 0 0 / 0.4);
+    --shadow-control: 0 1px 1px rgb(0 0 0 / 0.2);
+    --attention-bg: rgb(255 255 255 / 0.05);
+    --neutral-bg: rgb(255 255 255 / 0.08);
+  }
+}
+
+/* Increase Contrast: stronger separators and secondary text. */
+@media (prefers-contrast: more) {
+  :root[data-platform="macos"] { --card-stroke: rgb(0 0 0 / 0.4); --divider: rgb(0 0 0 / 0.35); --text-2: rgb(0 0 0 / 0.78); --control-stroke: rgb(0 0 0 / 0.5); }
+  :root[data-platform="macos"][data-appearance="dark"] { --card-stroke: rgb(255 255 255 / 0.4); --divider: rgb(255 255 255 / 0.35); --text-2: rgb(255 255 255 / 0.8); --control-stroke: rgb(255 255 255 / 0.5); }
+}
+
+/* Reduce Transparency: the only translucent layer is the sheet scrim; make it heavier. */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-platform="macos"] { --smoke: rgb(0 0 0 / 0.45); }
+}
+
+/* Type: macOS body 13/16, secondary 11/14, title 22/28. */
+:root[data-platform="macos"] { font-size: var(--size-130); line-height: var(--size-160); }
+:root[data-platform="macos"] .t-title { font-size: var(--size-220); line-height: var(--size-280); font-weight: 700; }
+:root[data-platform="macos"] .t-caption,
+:root[data-platform="macos"] .card-description,
+:root[data-platform="macos"] .option .sub { font-size: var(--size-110); line-height: var(--size-140); }
+:root[data-platform="macos"] .card-header { font-size: var(--size-130); line-height: var(--size-160); }
+:root[data-platform="macos"] .group-header,
+:root[data-platform="macos"] .panel-head h2 { font-size: var(--size-130); line-height: var(--size-160); font-weight: 600; }
+:root[data-platform="macos"] .t-subtitle { font-size: var(--size-130); line-height: var(--size-160); font-weight: 700; }
+
+/* Focus: opaque accent ring (system rings are translucent; opaque keeps 3:1). */
+:root[data-platform="macos"] :focus-visible { outline: var(--size-30) solid var(--accent); outline-offset: 0; box-shadow: none; border-radius: var(--size-60); }
+:root[data-platform="macos"] .focus-inset:focus-visible { outline-offset: calc(-1 * var(--size-30)); }
+
+/* Shell: floating sidebar beside a unified toolbar. Traffic lights sit over the sidebar. */
+:root[data-platform="macos"] .shell { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: var(--toolbar) minmax(0, 1fr); grid-template-areas: "nav toolbar" "nav main"; }
+:root[data-platform="macos"] .body { display: contents; }
+:root[data-platform="macos"] .titlebar { grid-area: toolbar; display: flex; justify-content: flex-end; padding: 0 var(--size-160) 0 var(--size-120); gap: var(--size-80); }
+:root[data-platform="macos"] .shell[data-pane="hidden"] .titlebar { padding-left: var(--size-840); justify-content: space-between; }
+:root[data-platform="macos"] .brand { padding-left: 0; gap: var(--size-80); }
+:root[data-platform="macos"] .brand-mark,
+:root[data-platform="macos"] .brand-name { display: none; }
+:root[data-platform="macos"] .content { grid-area: main; }
+:root[data-platform="macos"] .nav { grid-area: nav; width: var(--sidebar-width); margin: var(--size-80) 0 var(--size-80) var(--size-80); padding: var(--size-440) 0 var(--size-80); box-sizing: border-box; border-radius: var(--size-160); background: var(--sidebar); border: 1px solid var(--card-stroke); box-shadow: var(--shadow-sidebar); }
+:root[data-platform="macos"] .nav[data-mode="overlay"] { position: fixed; inset: 0 auto 0 0; z-index: 30; box-shadow: var(--shadow-flyout); }
+:root[data-platform="macos"] .nav-sep { display: none; }
+:root[data-platform="macos"] .nav-item { width: calc(100% - var(--size-160)); height: var(--size-280); margin: 1px var(--size-80); padding: 0 var(--size-80); gap: var(--size-80); border-radius: var(--size-80); }
+:root[data-platform="macos"] .nav-item > .icon:first-child { color: var(--accent); }
+:root[data-platform="macos"] .nav-item[data-depth="1"] { padding-left: var(--size-80); }
+:root[data-platform="macos"] .nav-item[aria-current="page"] { background: var(--selection); }
+:root[data-platform="macos"] .nav-item[aria-current="page"]::before { display: none; }
+:root[data-platform="macos"] .nav-item:active { color: inherit; }
+/* Category rows become sidebar section headers with a trailing disclosure chevron. */
+:root[data-platform="macos"] .nav-item[aria-expanded] { height: var(--size-240); margin-top: var(--size-120); font-size: var(--size-110); font-weight: 600; color: var(--text-2); }
+:root[data-platform="macos"] .nav-item[aria-expanded] > .icon:first-child { display: none; }
+:root[data-platform="macos"] .nav-item[aria-expanded]:hover { background: none; }
+
+:root[data-platform="macos"] .searchbox { width: var(--size-2200); flex: none; }
+:root[data-platform="macos"] .shell[data-pane="hidden"] .searchbox { width: auto; flex: 0 1 var(--size-2200); }
+:root[data-platform="macos"] .searchbox input { height: var(--size-280); padding: var(--size-60) var(--size-100) var(--size-60) var(--size-280); border: 0; border-radius: var(--size-80); background: var(--field); }
+:root[data-platform="macos"] .searchbox input:hover { background: var(--field); }
+:root[data-platform="macos"] .searchbox input:focus { padding-bottom: var(--size-60); border: 0; background: var(--field); outline: var(--size-30) solid var(--accent); }
+:root[data-platform="macos"] .searchbox .search-icon { left: var(--size-90); right: auto; top: var(--size-60); }
+
+/* Content */
+:root[data-platform="macos"] .page { padding: var(--size-40) var(--size-240) var(--size-320); }
+:root[data-platform="macos"] .page-header { margin: 0 0 var(--size-200); }
+:root[data-platform="macos"] .page-head { margin-bottom: var(--size-200); }
+:root[data-platform="macos"] .hero { width: var(--size-560); height: var(--size-560); border-radius: var(--size-120); border: 0; background: var(--accent); color: var(--on-accent); }
+:root[data-platform="macos"] .group { margin-top: var(--size-240); }
+:root[data-platform="macos"] .group-header { margin: 0 0 var(--size-60) var(--size-40); }
+
+/* Grouped settings: one rounded box per group, rows separated by hairlines. */
+:root[data-platform="macos"] .group-cards,
+:root[data-platform="macos"] .details { gap: 0; background: var(--card); border: 1px solid var(--card-stroke); border-radius: var(--size-100); overflow: hidden; }
+:root[data-platform="macos"] .group-cards > .card,
+:root[data-platform="macos"] .details div { min-height: var(--size-400); padding: var(--size-100) var(--size-140); border: 0; border-radius: 0; background: transparent; }
+:root[data-platform="macos"] .group-cards > .card + .card,
+:root[data-platform="macos"] .details div + div { border-top: 1px solid var(--divider); }
+:root[data-platform="macos"] .card-icon { width: var(--size-160); height: var(--size-160); margin: 0; color: var(--text-2); }
+:root[data-platform="macos"] .card[data-target="true"] { box-shadow: inset 0 0 0 var(--size-20) var(--accent); }
+:root[data-platform="macos"] .panel { border-radius: var(--size-120); }
+:root[data-platform="macos"] .panel-head { min-height: var(--size-400); padding: var(--size-60) var(--size-80) var(--size-60) var(--size-140); }
+:root[data-platform="macos"] .panel-empty { padding: 0 var(--size-140) var(--size-140); }
+:root[data-platform="macos"] .module-row { min-height: var(--size-360); margin: 0 var(--size-60); padding: 0 var(--size-80); border-radius: var(--size-80); }
+:root[data-platform="macos"] .module-row + .module-row { box-shadow: 0 -1px 0 var(--divider); }
+:root[data-platform="macos"] .module-row:hover { background: none; }
+
+/* Controls */
+:root[data-platform="macos"] .btn { min-height: var(--size-240); padding: var(--size-30) var(--size-120); border: 0; border-radius: var(--size-60); background: var(--control); box-shadow: 0 0 0 1px var(--control-stroke), var(--shadow-control); }
+:root[data-platform="macos"] .btn:hover { background: var(--control-hover); }
+:root[data-platform="macos"] .btn:active { background: var(--control-pressed); color: inherit; }
+:root[data-platform="macos"] .btn:disabled { background: var(--control-disabled); box-shadow: 0 0 0 1px var(--control-stroke); }
+:root[data-platform="macos"] .btn-accent { background: var(--accent-strong); color: var(--on-accent); box-shadow: var(--shadow-control); }
+:root[data-platform="macos"] .btn-accent:hover { background: var(--accent-strong); }
+:root[data-platform="macos"] .btn-accent:active { background: var(--accent-strong); color: var(--on-accent); }
+:root[data-platform="macos"] .btn-accent:disabled { background: var(--control-disabled); color: var(--text-disabled); box-shadow: 0 0 0 1px var(--control-stroke); }
+:root[data-platform="macos"] .btn-subtle { background: transparent; box-shadow: none; }
+:root[data-platform="macos"] .btn-subtle:hover { background: var(--subtle-hover); }
+:root[data-platform="macos"] .btn-icon { width: var(--size-280); min-height: var(--size-280); padding: 0; }
+
+:root[data-platform="macos"] .toggle .state { display: none; }
+:root[data-platform="macos"] .toggle { min-height: var(--size-240); }
+:root[data-platform="macos"] .toggle .track { width: var(--size-380); height: var(--size-220); border: 0; border-radius: var(--size-110); background: var(--track-off); }
+:root[data-platform="macos"] .toggle .knob,
+:root[data-platform="macos"] .toggle:hover .knob { width: var(--size-200); height: var(--size-200); margin-top: calc(-1 * var(--size-100)); left: 1px; border-radius: var(--size-100); background: var(--knob); box-shadow: 0 1px var(--size-20) rgb(0 0 0 / 0.3); }
+:root[data-platform="macos"] .toggle:hover .track { background: var(--track-off); }
+:root[data-platform="macos"] .toggle[aria-checked="true"] .track { background: var(--accent); }
+:root[data-platform="macos"] .toggle[aria-checked="true"] .knob,
+:root[data-platform="macos"] .toggle[aria-checked="true"]:hover .knob { left: var(--size-170); background: var(--knob-on); }
+:root[data-platform="macos"] .toggle:disabled { opacity: 0.45; }
+:root[data-platform="macos"] .toggle:disabled .track { background: var(--track-off); }
+:root[data-platform="macos"] .toggle:disabled .knob { width: var(--size-200); height: var(--size-200); margin-top: calc(-1 * var(--size-100)); left: 1px; background: var(--knob); }
+:root[data-platform="macos"] .toggle[aria-checked="true"]:disabled .track { background: var(--accent); }
+:root[data-platform="macos"] .toggle[aria-checked="true"]:disabled .knob { left: var(--size-170); background: var(--knob-on); }
+:root[data-platform="macos"] .toggle:focus-visible { border-radius: var(--size-130); }
+
+:root[data-platform="macos"] .select-button { min-width: var(--size-1800); }
+:root[data-platform="macos"] .listbox { padding: var(--size-50) 0; border-radius: var(--size-80); border: 1px solid var(--flyout-stroke); }
+:root[data-platform="macos"] .option { min-height: var(--size-220); margin: 0 var(--size-50); padding: 0 var(--size-100) 0 var(--size-240); border-radius: var(--size-40); }
+:root[data-platform="macos"] .option:hover,
+:root[data-platform="macos"] .option[data-active="true"] { background: var(--accent-strong); color: var(--on-accent); }
+:root[data-platform="macos"] .option:hover .sub,
+:root[data-platform="macos"] .option[data-active="true"] .sub { color: var(--on-accent); }
+:root[data-platform="macos"] .option[aria-selected="true"]::before { content: "\2713"; left: var(--size-80); top: 50%; width: auto; height: auto; margin-top: calc(-1 * var(--size-80)); background: none; line-height: var(--size-160); }
+:root[data-platform="macos"] .searchbox .option { padding-left: var(--size-100); }
+:root[data-platform="macos"] .searchbox .option[aria-selected="true"]::before { content: none; }
+:root[data-platform="macos"] .menu-item { padding-left: var(--size-80); }
+:root[data-platform="macos"] .menu-item:focus-visible { background: var(--accent-strong); color: var(--on-accent); outline: none; }
+:root[data-platform="macos"] .listbox:focus-visible .option[data-active="true"] { outline: none; }
+
+:root[data-platform="macos"] .badge { min-height: var(--size-200); padding: var(--size-20) var(--size-80); border-radius: var(--size-100); font-size: var(--size-110); line-height: var(--size-140); }
+:root[data-platform="macos"] .infobar { padding: var(--size-100) var(--size-120); border: 0; border-radius: var(--size-100); }
+:root[data-platform="macos"] .tooltip { padding: var(--size-30) var(--size-70); border-radius: var(--size-60); font-size: var(--size-110); line-height: var(--size-140); }
+:root[data-platform="macos"] .kbd { min-width: var(--size-260); height: var(--size-260); padding: 0 var(--size-60); border: 0; border-radius: var(--size-60); font-size: var(--size-130); font-weight: 500; box-shadow: 0 0 0 1px var(--control-stroke), var(--shadow-control); }
+:root[data-platform="macos"] .kbd[data-accent="true"] { background: var(--accent-strong); color: var(--on-accent); box-shadow: none; }
+:root[data-platform="macos"] .shortcut-placeholder { border-radius: var(--size-60); font-size: var(--size-110); }
+
+/* Sheets: attached below the toolbar, no footer band, primary action rightmost. */
+:root[data-platform="macos"] .dialog-smoke { place-items: start center; padding-top: var(--toolbar); }
+:root[data-platform="macos"] .dialog { width: min(100%, var(--size-4600)); border-radius: var(--size-120); }
+:root[data-platform="macos"] .dialog-body { padding: var(--size-200) var(--size-200) var(--size-40); }
+:root[data-platform="macos"] .dialog-body h2 { margin-bottom: var(--size-80); }
+:root[data-platform="macos"] .dialog-footer { padding: var(--size-160) var(--size-200) var(--size-200); border-top: 0; background: transparent; }
+:root[data-platform="macos"] .dialog-footer .btn { flex: none; min-width: var(--size-720); }
+:root[data-platform="macos"] .dialog-footer .btn[data-leading="true"] { margin-right: auto; }
+:root[data-platform="macos"] .key-preview { border-radius: var(--size-80); }

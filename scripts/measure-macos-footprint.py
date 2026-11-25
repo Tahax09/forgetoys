@@ -34,5 +34,5 @@ with tempfile.TemporaryDirectory(prefix="ldu-fp-") as d:
         for s in socks: print("  ", s)
     time.sleep(10); sample("dashboard open")
     time.sleep(22); sample("background (dashboard destroyed)")
-    time.sleep(20); sample("background +20s")
+    time.sleep(8); sample("background +8s")
     p.terminate(); p.wait(timeout=10)

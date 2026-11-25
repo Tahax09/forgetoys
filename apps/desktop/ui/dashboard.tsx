@@ -8,20 +8,24 @@ import { Icon, InfoBar, Tooltip } from "./controls";
 import type { IconName } from "./icon-paths";
 import { type Appearance, type DesktopBridge, type Snapshot, type UtilityId, describeError, storageNames } from "./model";
 import { DashboardPage, DiagnosticsPage, GeneralPage, type PageProps, SearchResultsPage, UtilityPage } from "./pages";
-import { type Platform, detectPlatform, isFindShortcut } from "./platform";
+import { type Platform, detectPlatform, isFindShortcut, presentationFor } from "./platform";
 
 type PaneMode = "open" | "compact" | "hidden";
 
-const readWidthMode = (): PaneMode => window.innerWidth >= 1008 ? "open" : window.innerWidth >= 641 ? "compact" : "hidden";
+// Fluent follows the upstream NavigationView thresholds; macOS has no compact icon rail, so the
+// sidebar either shows or collapses into an overlay.
+const readWidthMode = (platform: Platform): PaneMode => platform === "mac"
+  ? (window.innerWidth >= 760 ? "open" : "hidden")
+  : (window.innerWidth >= 1008 ? "open" : window.innerWidth >= 641 ? "compact" : "hidden");
 
-function useWidthMode(): PaneMode {
-  const read = readWidthMode;
-  const [mode, setMode] = useState<PaneMode>(read);
+function useWidthMode(platform: Platform): PaneMode {
+  const [mode, setMode] = useState<PaneMode>(() => readWidthMode(platform));
   useEffect(() => {
-    const update = () => setMode(read());
+    const update = () => setMode(readWidthMode(platform));
+    update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
-  }, []);
+  }, [platform]);
   return mode;
 }
 
@@ -124,8 +128,8 @@ export function Dashboard({ bridge, initialRoute = "dashboard" }: { bridge: Desk
   const heading = useRef<HTMLHeadingElement>(null);
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
-  const width = useWidthMode();
   const platform = detectPlatform(snapshot?.session);
+  const width = useWidthMode(platform);
   const pane = overlay && width !== "open" ? "overlay" : width;
 
   const request = useCallback(async (work: () => Promise<Snapshot>, message = "") => {
@@ -150,6 +154,7 @@ export function Dashboard({ bridge, initialRoute = "dashboard" }: { bridge: Desk
     document.documentElement.dataset.appearance = snapshot?.settings.appearance ?? "system";
   }, [snapshot?.settings.appearance]);
   useEffect(() => { if (width === "open") setOverlay(false); }, [width]);
+  useEffect(() => { document.documentElement.dataset.platform = presentationFor(platform); }, [platform]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on every navigation, including repeat searches
   useEffect(() => {
     if (first.current) { first.current = false; return; }
@@ -210,10 +215,11 @@ export function Dashboard({ bridge, initialRoute = "dashboard" }: { bridge: Desk
   else page = <DashboardPage {...props} />;
 
   return (
-    <div className="shell">
+    <div className="shell" data-pane={pane}>
       <button type="button" className="btn skip" onClick={() => main.current?.focus()}>Skip to main content</button>
-      <header className="titlebar">
-        <div className="brand">
+      {/* On macOS the toolbar sits under a transparent title bar and moves the window. */}
+      <header className="titlebar" data-tauri-drag-region={platform === "mac" ? "" : undefined}>
+        <div className="brand" data-tauri-drag-region={platform === "mac" ? "" : undefined}>
           {width !== "open" && (
             <Tooltip content={overlay ? "Close navigation" : "Open navigation"}>
               <button type="button" className="btn btn-subtle btn-icon" aria-label="Navigation" aria-expanded={pane === "overlay"}
