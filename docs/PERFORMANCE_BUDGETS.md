@@ -34,3 +34,16 @@ Release build with the test-only `measurement` feature, Fluent 2 dashboard (comm
 Deviations: sampling windows are shorter than the five-minute budget method; Linux, Intel Mac and long-run measurements are pending.
 
 Re-run after the platform-adaptive presentation (macOS presentation, opaque, native overlay title bar), 25 November 2026, load average ~10: cold 606–820 ms, warm 158–280 ms, footprint 92 MB dashboard / 55 MB background, background CPU 0.0 %, RSS 215 / 106 MB, 0 inet sockets. No measurable change from the Fluent build; WebKit GPU helper stays ~16 MB.
+
+Native macOS chrome (SwiftUI sidebar/toolbar hosting the WebView), 25 November 2026, other workloads present (load average 7–22):
+
+| Target | Native chrome result | Status |
+| --- | --- | --- |
+| Cold start < 1.5 s | Run A 567–794 ms; run B 715–1410 ms | Met; run B near the limit under load |
+| Warm open < 300 ms | Run A 212–247 ms; run B 218–262 ms with one 589 ms first reopen | Deviation: 1 of 10 reopens over target. Re-measure on an idle system |
+| Dashboard < 180 MB | Footprint 96 MB (WebKit GPU helper 14–15 MB); RSS 144–237 MB | Met by footprint |
+| Background < 100 MB | Footprint 71 MB (+16 MB vs web chrome: SwiftUI/AppKit stay loaded); RSS 111–117 MB | Met by footprint |
+| Idle CPU < 0.5 % | 0.0 % background; dashboard settle window 0.6–3.4 % | Met in background |
+| Zero idle network | 0 inet sockets | Met (sockets only) |
+
+GPU: no separate GPU-time sampling was available without Instruments; the WebKit GPU helper footprint is unchanged (14–17 MB). Release binary 10.7 MB (measurement build, +0.2 MB for the Swift shell).

@@ -6,12 +6,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Window material plan for the macOS presentation. Native Liquid Glass (macOS 26+) and
-/// NSVisualEffectView vibrancy (macOS 14-15) are only visible behind a transparent WebView,
-/// which Tauri exposes solely through its `macos-private-api` feature (private WKWebView
-/// `drawsBackground` key). That feature is not approved, so the dashboard stays opaque.
-pub const TRANSPARENT_WEBVIEW_APPROVED: bool = false;
-
+/// Window material plan for the macOS presentation. System materials (Liquid Glass on macOS 26+,
+/// sidebar vibrancy on 14-15) render only in native chrome: the sidebar, toolbar and search field
+/// built in native/Shell.swift. Web content stays opaque; a transparent WebView would need Tauri's
+/// unapproved `macos-private-api` feature and is not used.
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum WindowMaterial {
@@ -25,31 +23,36 @@ pub struct Presentation {
     pub material: WindowMaterial,
     pub detail: &'static str,
     pub os_major: Option<u32>,
+    pub native_chrome: bool,
 }
 
-pub fn plan_material(
-    os_major: Option<u32>,
-    transparent_approved: bool,
-) -> (WindowMaterial, &'static str) {
+pub fn plan_material(os_major: Option<u32>, native_chrome: bool) -> (WindowMaterial, &'static str) {
     match os_major {
         None => (WindowMaterial::Opaque, "Opaque surfaces. Native window materials are macOS only."),
-        Some(_) if !transparent_approved => (
+        Some(_) if !native_chrome => (
             WindowMaterial::Opaque,
-            "Opaque surfaces. Native materials need a transparent WebView (private API), which is not approved.",
+            "Opaque web chrome. The native sidebar and toolbar are unavailable.",
         ),
-        Some(major) if major >= 26 => (WindowMaterial::LiquidGlass, "Native Liquid Glass (NSGlassEffectView)."),
-        Some(_) => (WindowMaterial::Vibrancy, "Native vibrancy (NSVisualEffectView)."),
+        Some(major) if major >= 26 => (
+            WindowMaterial::LiquidGlass,
+            "System Liquid Glass in the native sidebar, toolbar and search field. Content is opaque.",
+        ),
+        Some(_) => (
+            WindowMaterial::Vibrancy,
+            "System sidebar material in native chrome. Content is opaque.",
+        ),
     }
 }
 
 impl Presentation {
-    pub fn current(session: Session) -> Self {
+    pub fn current(session: Session, native_chrome: bool) -> Self {
         let os_major = (session == Session::MacOs).then(macos_major).flatten();
-        let (material, detail) = plan_material(os_major, TRANSPARENT_WEBVIEW_APPROVED);
+        let (material, detail) = plan_material(os_major, native_chrome);
         Self {
             material,
             detail,
             os_major,
+            native_chrome,
         }
     }
 }
@@ -217,7 +220,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn materials_are_availability_gated_and_opaque_without_approval() {
+    fn materials_are_availability_gated_and_need_native_chrome() {
         for major in [14, 15, 26, 27] {
             assert_eq!(plan_material(Some(major), false).0, WindowMaterial::Opaque);
         }

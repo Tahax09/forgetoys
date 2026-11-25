@@ -51,6 +51,37 @@ for (const [presentation, session] of presentations) for (const scheme of scheme
   });
 }
 
+// macOS native chrome: AppKit draws sidebar/toolbar/search; the page renders content only.
+// Native pixels are verified separately by scripts/verify-macos-webview.py captures.
+for (const scheme of schemes) {
+  test.describe(`macos native-chrome content ${scheme}`, () => {
+    test.use({ colorScheme: scheme });
+    for (const route of ["dashboard", "general", "color-picker"]) {
+      test(`${route} content-only matches baseline and passes axe`, async ({ page }) => {
+        await open(page, `session=mac-os&native&route=${route}`);
+        await expect(page.locator("html")).toHaveAttribute("data-shell", "native");
+        await expect(page.locator(".titlebar")).toBeHidden();
+        await expect(page.locator("nav")).toBeHidden();
+        const height = await page.evaluate(() => document.documentElement.scrollHeight);
+        await page.setViewportSize({ width: 1060, height: Math.max(720, height) });
+        await expect(page).toHaveScreenshot(`macos-native-${route}-${scheme}.png`);
+        expect(await axe(page)).toEqual([]);
+      });
+    }
+  });
+}
+
+test("native chrome messages navigate without stealing focus and sync the sidebar", async ({ page }) => {
+  await open(page, "session=mac-os&native&route=dashboard");
+  await page.evaluate(() => (window as unknown as { __lduShell: { navigate(r: string): void } }).__lduShell.navigate("awake"));
+  await expect(page.locator("h1")).toHaveText("Awake");
+  await page.evaluate(() => (window as unknown as { __lduShell: { search(q: string): void } }).__lduShell.search("history"));
+  await expect(page.locator("h1")).toHaveText("Results for “history”");
+  await expect(page.locator("h1")).not.toBeFocused();
+  const routes = await page.evaluate(() => (globalThis as unknown as { __fixtureShellRoutes: string[] }).__fixtureShellRoutes);
+  expect(routes).toEqual(["dashboard", "awake", "search"]);
+});
+
 test.describe("window sizes and scaling", () => {
   for (const [presentation, session] of presentations) {
     for (const [name, width, height] of [["compact", 900, 700], ["minimal", 560, 760], ["minimum-window", 420, 460]] as const) {

@@ -32,6 +32,38 @@ pub fn ready() {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub fn shell_installed(installed: bool, description: String) {
+    if enabled() {
+        println!("ldu shell installed={} {description}", u8::from(installed));
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn shell_layout(description: String, captured: bool) {
+    if enabled() {
+        println!(
+            "ldu shell layout {description} captured={}",
+            u8::from(captured)
+        );
+    }
+}
+
+/// LDU_MEASURE_ROUTE=route[:scroll-offset] for captures.
+#[cfg(target_os = "macos")]
+pub fn capture_route() -> Option<(String, u32)> {
+    let value = std::env::var("LDU_MEASURE_ROUTE").ok()?;
+    let (route, offset) = value.split_once(':').unwrap_or((&value, "0"));
+    Some((route.to_owned(), offset.parse().ok()?))
+}
+
+/// Destination for the own-window capture: LDU_MEASURE_CAPTURE (absolute path), if set.
+#[cfg(target_os = "macos")]
+pub fn capture_path() -> Option<PathBuf> {
+    let path = PathBuf::from(std::env::var_os("LDU_MEASURE_CAPTURE")?);
+    path.is_absolute().then_some(path)
+}
+
 pub fn page_loaded(window: &Webview, payload: &PageLoadPayload<'_>) {
     if enabled()
         && std::env::var_os("LDU_MEASURE_QA").is_some()

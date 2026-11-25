@@ -32,6 +32,12 @@ def main():
                         assert not settings["menu_bar"]
                         events = (root / "state/events.jsonl").read_text()
                         assert events.count("rejected-ipc") == 2
+                        output.seek(0)
+                        shell = [line for line in output.read().splitlines() if line.startswith("ldu shell ")]
+                        if sys.platform == "darwin":
+                            assert shell and "installed=1" in shell[0], shell
+                            for line in shell:
+                                print("Native chrome:", line[len("ldu shell "):])
                         print("Native WebView passed focus, native IPC, Color Picker, shortcut dialog, theme, CSP and persisted settings checks.")
                         return
                     time.sleep(0.15)

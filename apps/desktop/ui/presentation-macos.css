@@ -254,3 +254,15 @@
 :root[data-platform="macos"] .dialog-footer .btn { flex: none; min-width: var(--size-720); }
 :root[data-platform="macos"] .dialog-footer .btn[data-leading="true"] { margin-right: auto; }
 :root[data-platform="macos"] .key-preview { border-radius: var(--size-80); }
+
+/* Native chrome (native/Shell.swift): AppKit draws the sidebar, toolbar, title and search field
+   with system materials. The page renders content only and scrolls as the document so WebKit's
+   obscuredContentInsets and the toolbar scroll-edge effect apply. The title lives in the toolbar;
+   the page heading stays for assistive technology and focus management. */
+:root[data-shell="native"] .titlebar,
+:root[data-shell="native"] .nav,
+:root[data-shell="native"] .skip { display: none; }
+:root[data-shell="native"] .shell { display: block; height: auto; overflow: visible; }
+:root[data-shell="native"] .content { overflow: visible; }
+:root[data-shell="native"] .page { padding-top: var(--size-120); }
+:root[data-shell="native"] h1.page-header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }

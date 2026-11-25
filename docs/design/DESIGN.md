@@ -1,6 +1,21 @@
 # Dashboard design
 
-**Platform-adaptive presentation (25 November 2026, [ADR 0005](../architecture/adr/0005-platform-adaptive-presentation.md)).** One React tree, two presentations selected by `data-platform`: `fluent` (Linux, future Windows) as described below, and `macos` (`ui/presentation-macos.css`): floating sidebar, unified toolbar under a native overlay title bar, grouped settings boxes, sheets with HIG button order, capsule badges, macOS switch and pop-up styling, 13 px type, `AccentColor`, Increase Contrast and Reduce Transparency handling. All macOS surfaces are **opaque web rendering**; no native material is visible because Tauri's glass and vibrancy sit below an opaque WebView (see ADR 0005). The CSS layer is the interim and fallback macOS presentation; the native macOS 27 redesign is tracked separately.
+**Platform-adaptive presentation (25 November 2026, [ADR 0005](../architecture/adr/0005-platform-adaptive-presentation.md)).** One React tree, two presentations selected by `data-platform`: `fluent` (Linux, future Windows) as described below, and `macos` (`ui/presentation-macos.css`): floating sidebar, unified toolbar under a native overlay title bar, grouped settings boxes, sheets with HIG button order, capsule badges, macOS switch and pop-up styling, 13 px type, `AccentColor`, Increase Contrast and Reduce Transparency handling. On macOS the window chrome is **native** (see below); the CSS layer styles the content and serves as fallback chrome.
+
+## macOS native chrome (macOS 27 reference)
+
+| Element | Rendering | Evidence |
+| --- | --- | --- |
+| Sidebar: edge-to-edge translucent material, SF Symbols in accent color, semibold selection, section headers, collapse button | Native (SwiftUI `NavigationSplitView`, system Liquid Glass) | Own-window capture: desktop tint visible through the dark sidebar; system glass toggle button |
+| Traffic lights, title bar, unified toolbar, window title | Native | Captures; inactive-window state rendered by the system |
+| Search field | Native (`searchable`, sidebar placement) | Captures; messages bounded and escaped |
+| Scroll indicators | Native (WKWebView) | Capture |
+| Page content: grouped settings, switches, pop-up buttons, badges, sheets, menus, tooltips | Web (React, opaque HIG tokens) | Playwright `macos-native-*` baselines, native smoke |
+| Liquid Glass interactive controls (`effectIsInteractive`, macOS 27) | Applied by the system to native toolbar/sidebar controls only | Not separately verified |
+
+Introspection after layout on macOS 27.2.1 (AppKit 2775): 3 system glass views, 2 visual-effect views, split view present, toolbar present. Captures use `CGWindowListCreateImage` on the app's own window from the test-only `measurement` build; no Screen Recording permission was requested.
+
+Remaining differences against native apps: the toolbar shows a hard edge over web content instead of the soft scroll-edge effect (WebKit's scroll pocket has no public style control; `preferredScrollEdgeEffectStyle` exists only on titlebar and split-view accessory controllers); content controls are web-drawn, not AppKit controls, so they do not get Liquid Glass, concentric corners or `NSViewCornerConfiguration`; side-by-side comparison with Finder, System Settings and Maps needs Screen Recording permission for this terminal (not granted); Reduce Transparency, Increase Contrast and Show Borders were not toggled on the host (would change user settings).
 
 **Fluent status** · Stage 1 UI amendment, 24 November 2026. Fluent 2 settings shell modeled on the upstream PowerToys Settings app at the Stage 0 pin [`e84973c`](https://github.com/microsoft/PowerToys/tree/e84973c4f3724eeedd34d836559dac32734c3e22/src/settings-ui/Settings.UI/SettingsXAML). Independent branding: working title, original four-square mark, no Microsoft logos, product names or module artwork.
 
@@ -79,3 +94,5 @@ npm run test:visual:update   # regenerate baselines after an intended change
 The suite now runs both presentations (120 tests per run; 54 baselines per engine, prefixed `macos-` and `fluent-`). Baselines live in [`tests/visual/baselines`](../../apps/desktop/tests/visual/baselines) per OS and engine (`darwin-chromium`, `darwin-webkit`): all nine pages in light and dark, compact/minimal/420 px windows, 2× HiDPI, open combo box, search suggestions, shortcut dialog, navigation overlay and read-only state. The suite also runs axe-core (WCAG 2.0/2.1/2.2 A and AA tags) on every page and open popup, keyboard flows, 200% zoom reflow, write failure and read-only handling. Evidence and gaps are tracked in the [platform matrix](../testing/PLATFORM_MATRIX.md).
 
 Limitations: automated contrast checks cover rendered combinations only; no VoiceOver or Orca pass yet; Linux visual baselines and distro WebKitGTK screenshots are not recorded; screenshot comparison against a running upstream Windows build was not possible (no Windows environment), so fidelity was checked against XAML metrics and the WinUI theme resources.
+
+Native captures (macOS 27.2.1, Retina 2×, own-window capture from the measurement build): [light](native/dashboard-light.png), [dark](native/dashboard-dark.png), [scrolled, inactive window](native/color-picker-scrolled-inactive.png). The light Dashboard capture predates the separator change; the scrolled capture shows the remaining hard toolbar edge.

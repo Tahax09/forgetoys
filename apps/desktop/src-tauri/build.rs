@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+use std::{env, path::PathBuf, process::Command};
+
 fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
@@ -5,7 +8,65 @@ fn main() {
             "set_utility_enabled",
             "set_appearance",
             "set_menu_bar",
+            "shell_route",
         ]),
     ))
     .expect("generate desktop build metadata");
+
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        build_native_shell();
+    }
+}
+
+/// Compiles the native macOS window chrome (native/Shell.swift) into a static library with the
+/// Xcode toolchain and links the system Swift runtime (present on macOS 14+).
+fn build_native_shell() {
+    println!("cargo:rerun-if-changed=native/Shell.swift");
+    let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
+    let arch = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+        Ok("aarch64") => "arm64",
+        Ok("x86_64") => "x86_64",
+        other => panic!("unsupported macOS architecture {other:?}"),
+    };
+    let sdk = output(Command::new("xcrun").args(["--sdk", "macosx", "--show-sdk-path"]));
+    let status = Command::new("xcrun")
+        .args([
+            "--sdk",
+            "macosx",
+            "swiftc",
+            "-parse-as-library",
+            "-emit-library",
+            "-static",
+            "-O",
+        ])
+        .args(["-module-name", "LduShell", "-target"])
+        .arg(format!("{arch}-apple-macosx14.0"))
+        .args(["-sdk", &sdk, "native/Shell.swift", "-o"])
+        .arg(out.join("libLduShell.a"))
+        .status()
+        .expect("run swiftc");
+    assert!(status.success(), "swiftc failed");
+    let swiftc = output(Command::new("xcrun").args(["--sdk", "macosx", "--find", "swiftc"]));
+    let toolchain_lib = PathBuf::from(swiftc)
+        .parent()
+        .and_then(|bin| bin.parent())
+        .map(|usr| usr.join("lib/swift/macosx"))
+        .expect("toolchain swift lib");
+    println!("cargo:rustc-link-search=native={}", out.display());
+    println!("cargo:rustc-link-search=native={}", toolchain_lib.display());
+    println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");
+    println!("cargo:rustc-link-lib=static=LduShell");
+    for framework in ["AppKit", "SwiftUI", "WebKit"] {
+        println!("cargo:rustc-link-lib=framework={framework}");
+    }
+    println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
+}
+
+fn output(command: &mut Command) -> String {
+    let result = command.output().expect("run xcrun");
+    assert!(result.status.success(), "xcrun failed");
+    String::from_utf8(result.stdout)
+        .expect("utf-8")
+        .trim()
+        .to_owned()
 }

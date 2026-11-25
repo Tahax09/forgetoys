@@ -117,6 +117,8 @@ function SearchBox({ entries, platform, onChoose, onSubmit }: {
 export function Dashboard({ bridge, initialRoute = "dashboard" }: { bridge: DesktopBridge; initialRoute?: Route }) {
   const [route, setRoute] = useState<Route>(initialRoute);
   const [target, setTarget] = useState<string>();
+  // false when navigation came from native chrome that keeps keyboard focus (search field).
+  const [moveFocus, setMoveFocus] = useState(true);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -159,7 +161,10 @@ export function Dashboard({ bridge, initialRoute = "dashboard" }: { bridge: Desk
   useEffect(() => {
     if (first.current) { first.current = false; return; }
     const element = target ? document.getElementById(target) : null;
-    if (element) {
+    if (!moveFocus) {
+      window.scrollTo?.({ top: 0 });
+      main.current?.scrollTo?.({ top: 0 });
+    } else if (element) {
       element.scrollIntoView({ block: "center" });
       element.dataset.target = "true";
       element.focus();
@@ -169,16 +174,41 @@ export function Dashboard({ bridge, initialRoute = "dashboard" }: { bridge: Desk
       main.current?.scrollTo?.({ top: 0 });
       heading.current?.focus();
     }
-  }, [route, target, results]);
+  }, [route, target, results, moveFocus]);
 
   const names = useMemo(() => Object.fromEntries((snapshot?.utilities ?? []).map((u) => [u.id, u.name])) as Record<UtilityId, string>, [snapshot?.utilities]);
   const entries = useMemo(() => snapshot ? searchIndex(names) : [], [snapshot, names]);
 
-  function navigate(next: Route, nextTarget?: string) {
+  const nativeChrome = snapshot?.presentation.native_chrome ?? false;
+  function navigate(next: Route, nextTarget?: string, focus = true) {
     setOverlay(false);
     setRoute(next);
     setTarget(nextTarget);
+    setMoveFocus(focus);
   }
+
+  // Native macOS chrome: the sidebar and search field live in AppKit and talk to the page through
+  // closed host-validated messages; the page reports its route back to keep the sidebar in sync.
+  const shell = useRef({ entries, navigate });
+  shell.current = { entries, navigate };
+  useEffect(() => {
+    const api = {
+      attach: () => void request(() => bridge.snapshot()),
+      navigate: (next: Route) => shell.current.navigate(next),
+      search: (query: string) => {
+        const trimmed = query.trim();
+        if (!trimmed) { shell.current.navigate("dashboard", undefined, false); return; }
+        setResults({ query: trimmed, entries: search(shell.current.entries, trimmed) });
+        shell.current.navigate("search", undefined, false);
+      },
+    };
+    Object.assign(window, { __lduShell: api });
+    return () => { Reflect.deleteProperty(window, "__lduShell"); };
+  }, [bridge, request]);
+  useEffect(() => {
+    document.documentElement.dataset.shell = nativeChrome ? "native" : "web";
+    if (nativeChrome) void bridge.shellRoute(route).catch(() => undefined);
+  }, [bridge, nativeChrome, route]);
 
   function item(page: Route, name: string, icon: IconName, depth = 0) {
     const compact = pane === "compact";

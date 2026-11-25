@@ -59,6 +59,7 @@ export interface Snapshot {
     material: "opaque" | "vibrancy" | "liquid-glass";
     detail: string;
     os_major: number | null;
+    native_chrome: boolean;
   };
   version: string;
   arch: string;
@@ -71,6 +72,8 @@ export interface DesktopBridge {
   setUtility(id: UtilityId, enabled: boolean): Promise<Snapshot>;
   setAppearance(appearance: Appearance): Promise<Snapshot>;
   setMenuBar(enabled: boolean): Promise<Snapshot>;
+  /** Mirrors the page route into native macOS chrome; rejected when there is none. */
+  shellRoute(route: string): Promise<Snapshot>;
 }
 
 export const capabilityNames: Record<Capability, string> = {

@@ -79,6 +79,12 @@ struct SetAppearance {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ShellRoute {
+    route: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SetMenu {
     enabled: bool,
 }
@@ -207,4 +213,33 @@ mod tests {
         .is_ok());
         assert!(input::<Empty>(&InvokeBody::Json(json!({"unexpected":true}))).is_err());
     }
+}
+
+/// Mirrors the page route into the native macOS sidebar and title. Closed set of routes only.
+#[tauri::command]
+pub fn shell_route(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<Snapshot, CommandError> {
+    let target = window.clone();
+    call(
+        &window,
+        &state,
+        request.body(),
+        move |state, input: ShellRoute| {
+            let route = crate::SHELL_ROUTES
+                .iter()
+                .find(|route| **route == input.route)
+                .ok_or(CommandError::InvalidInput)?;
+            #[cfg(feature = "measurement")]
+            if crate::measure::enabled() {
+                println!("ldu shell route {route}");
+            }
+            if !crate::shell_select(&target, route) {
+                return Err(CommandError::Unsupported);
+            }
+            Ok(state.snapshot())
+        },
+    )
 }

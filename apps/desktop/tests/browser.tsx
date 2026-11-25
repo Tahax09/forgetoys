@@ -20,5 +20,6 @@ createRoot(root).render(
     readOnly: query.has("readonly"),
     allStates: query.has("states"),
     failing: query.has("failing"),
+    nativeChrome: query.has("native"),
   })} />,
 );

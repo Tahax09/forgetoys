@@ -15,6 +15,7 @@ export interface FixtureOptions {
   readOnly?: boolean;
   allStates?: boolean;
   failing?: boolean;
+  nativeChrome?: boolean;
 }
 
 export function fixture(options: FixtureOptions = {}): Snapshot {
@@ -43,8 +44,10 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
     settings_writable: !options.readOnly,
     session,
     presentation: session === "mac-os"
-      ? { material: "opaque", detail: "Opaque surfaces. Native materials need a transparent WebView (private API), which is not approved.", os_major: 27 }
-      : { material: "opaque", detail: "Opaque surfaces. Native window materials are macOS only.", os_major: null },
+      ? options.nativeChrome
+        ? { material: "liquid-glass", detail: "System Liquid Glass in the native sidebar, toolbar and search field. Content is opaque.", os_major: 27, native_chrome: true }
+        : { material: "opaque", detail: "Opaque web chrome. The native sidebar and toolbar are unavailable.", os_major: 27, native_chrome: false }
+      : { material: "opaque", detail: "Opaque surfaces. Native window materials are macOS only.", os_major: null, native_chrome: false },
     arch: "aarch64",
     version: "0.1.0",
     menu_bar_active: false,
@@ -56,6 +59,8 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
 
 export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
   const state = fixture(options);
+  const routes: string[] = [];
+  Object.assign(globalThis, { __fixtureShellRoutes: routes });
   function snapshot() { return Promise.resolve(structuredClone(state)); }
   function write(change: () => void) {
     if (options.failing) return Promise.reject("write-failed");
@@ -67,5 +72,9 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
     setUtility: (id, enabled) => write(() => { state.settings.utilities[id] = enabled; }),
     setAppearance: (appearance) => write(() => { state.settings.appearance = appearance; }),
     setMenuBar: (enabled) => write(() => { state.settings.menu_bar = enabled; state.menu_bar_active = enabled; }),
+    shellRoute: (route) => {
+      routes.push(route);
+      return state.presentation.native_chrome ? snapshot() : Promise.reject("unsupported");
+    },
   };
 }

@@ -3,6 +3,8 @@ mod ipc;
 mod local_log;
 #[cfg(feature = "measurement")]
 mod measure;
+#[cfg(target_os = "macos")]
+mod native_shell;
 mod platform;
 
 use ldu_core::{
@@ -29,7 +31,6 @@ struct AppState {
     store: Option<Store>,
     log: Option<LocalLog>,
     session: Session,
-    presentation: Presentation,
     capabilities: Vec<CapabilityStatus>,
     runtime: Runtime,
     menu_bar_active: bool,
@@ -65,7 +66,6 @@ impl AppState {
             status: LoadStatus::ReadOnlyStorageError,
         });
         let session = Session::current();
-        let presentation = Presentation::current(session);
         let capabilities = session.capabilities();
         let mut runtime = Runtime::default();
         for status in &capabilities {
@@ -79,7 +79,6 @@ impl AppState {
             store,
             log,
             session,
-            presentation,
             capabilities,
             runtime,
             menu_bar_active: false,
@@ -101,7 +100,7 @@ impl AppState {
             utilities: &UTILITIES,
             capabilities: self.capabilities.clone(),
             session: self.session,
-            presentation: self.presentation,
+            presentation: Presentation::current(self.session, native_chrome()),
             version: env!("CARGO_PKG_VERSION"),
             arch: std::env::consts::ARCH,
             menu_bar_active: self.menu_bar_active,
@@ -188,16 +187,47 @@ fn dashboard(app: &AppHandle) -> tauri::Result<()> {
         .theme(native_theme(appearance))
         .on_navigation(ipc::trusted_url)
         .on_new_window(|_, _| NewWindowResponse::Deny);
-    // Unified toolbar: content extends under a transparent title bar with native window
-    // controls (public fullSizeContentView). The WebView itself stays opaque.
+    // Fallback chrome: content under a transparent title bar with native window controls.
+    // The native shell replaces it with a system sidebar and unified toolbar.
     #[cfg(target_os = "macos")]
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
-        .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(20.0, 26.0));
-    builder.build()?;
+        .hidden_title(true);
+    let _window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    native_shell::install(&_window);
     Ok(())
 }
+
+pub fn native_chrome() -> bool {
+    #[cfg(target_os = "macos")]
+    return native_shell::active();
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+pub fn shell_select(window: &tauri::WebviewWindow, route: &'static str) -> bool {
+    #[cfg(target_os = "macos")]
+    if native_shell::active() {
+        native_shell::select(window, route);
+        return true;
+    }
+    let _ = (window, route);
+    false
+}
+
+pub const SHELL_ROUTES: [&str; 10] = [
+    "dashboard",
+    "general",
+    "awake",
+    "color-picker",
+    "command-palette",
+    "text-transformations",
+    "batch-rename",
+    "image-resizer",
+    "diagnostics",
+    "search",
+];
 
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let open = MenuItem::with_id(app, OPEN, "Open Dashboard", true, Some("CmdOrCtrl+1"))?;
@@ -253,7 +283,8 @@ fn main() {
             ipc::dashboard_snapshot,
             ipc::set_utility_enabled,
             ipc::set_appearance,
-            ipc::set_menu_bar
+            ipc::set_menu_bar,
+            ipc::shell_route
         ])
         .setup(|app| {
             let paths = app.path().home_dir().ok().map(|home| Paths::resolve(&home));
