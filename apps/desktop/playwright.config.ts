@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { defineConfig, devices } from "@playwright/test";
 
+// Dedicated port, away from Vite's dev (5173) and preview (4173) defaults.
+const port = 4317;
+
 export default defineConfig({
   testDir: "tests/visual",
   fullyParallel: true,
@@ -8,14 +11,16 @@ export default defineConfig({
   // Baselines are per engine and OS because native system fonts differ.
   snapshotPathTemplate: "tests/visual/baselines/{platform}-{projectName}/{arg}{ext}",
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.002, animations: "disabled", caret: "hide" } },
-  use: { baseURL: "http://127.0.0.1:4173", viewport: { width: 1280, height: 800 } },
+  use: { baseURL: `http://127.0.0.1:${port}`, viewport: { width: 1280, height: 800 } },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } },
     { name: "webkit", use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } },
   ],
   webServer: {
-    command: "npx vite --port 4173 --strictPort --host 127.0.0.1",
-    url: "http://127.0.0.1:4173/tests/browser.html",
-    reuseExistingServer: true,
+    command: `npx vite --port ${port} --strictPort --host 127.0.0.1`,
+    url: `http://127.0.0.1:${port}/tests/browser.html`,
+    // Never attach to a server we did not start: `vite preview` (default port 4173) or a
+    // stale dev server answers 200 with the wrong bundle and fails every test.
+    reuseExistingServer: false,
   },
 });

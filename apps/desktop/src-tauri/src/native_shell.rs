@@ -27,6 +27,8 @@ extern "C" {
     #[cfg(feature = "measurement")]
     fn ldu_shell_free(pointer: *mut c_char);
     #[cfg(feature = "measurement")]
+    fn ldu_shell_live() -> i32;
+    #[cfg(feature = "measurement")]
     fn ldu_shell_capture(window: *mut c_void, path: *const c_char) -> bool;
 }
 
@@ -83,6 +85,11 @@ extern "C" fn on_native_event(kind: *const c_char, value: *const c_char) {
 /// Installs the native chrome around the dashboard WebView. On failure the web chrome stays.
 pub fn install(window: &WebviewWindow) {
     let _ = APP.set(window.app_handle().clone());
+    // Test-only A/B switch: keep the web fallback chrome to compare native chrome cost.
+    #[cfg(feature = "measurement")]
+    if crate::measure::web_chrome_only() {
+        return;
+    }
     let _ = window.with_webview(|webview| {
         let config = CString::new(CONFIG).expect("static config");
         // SAFETY: runs on the main thread with live NSWindow and WKWebView pointers owned by Tauri.
@@ -119,6 +126,13 @@ pub fn select(window: &WebviewWindow, route: &'static str) {
             unsafe { ldu_shell_select(ns_window, route.as_ptr()) };
         }
     });
+}
+
+/// Test-only lifecycle probe: native shell models still alive. Main thread only.
+#[cfg(feature = "measurement")]
+pub fn live_models() -> i32 {
+    // SAFETY: reads a Swift dictionary count; called on the main thread.
+    unsafe { ldu_shell_live() }
 }
 
 /// Test-only: after layout settles, describe the native view tree and capture the window.

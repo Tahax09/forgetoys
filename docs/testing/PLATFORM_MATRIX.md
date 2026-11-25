@@ -54,6 +54,19 @@ Across target rows test assistive technology and keyboard focus, forced scaling/
 | CI · workflow prepared | Four native-architecture build/test jobs and a security job. Workflow syntax parsed locally and runner architecture labels checked against GitHub reference. | No hosted execution. Linux workflow output remains verification-only. |
 | Supply chain · local tools | OSV scanned both lockfiles, cargo-deny checked Rust licenses/source/bans, npm declarations checked against the approved list, Gitleaks scanned Git history, and Syft generated an SPDX 2.3 source inventory. | Rust license/source checks passed with transitive duplicate-version warnings. npm scan had no findings. OSV remains failing on reviewed RustSec findings and Linux production stays blocked. Source SBOM excludes distro packages and does not substitute for per-artifact release notices. |
 
+### Stage 1.1 stabilization · 25 November 2026
+
+| Item | Evidence class and result | Status |
+| --- | --- | --- |
+| Playwright first-run failure | Native macOS ARM64. Cold Vite cache ruled out (four runs with `node_modules/.vite` removed: 134/134 each). Reproduced: with `vite preview` holding Vite's default preview port 4173, `reuseExistingServer: true` attached to it and its SPA fallback answered `/tests/browser.html` with 200, so 120+ tests failed against the wrong bundle. Fix: dedicated port 4317 and `reuseExistingServer: false`; a busy port now fails at startup with an explicit message. After the fix 21 full runs: one WebKit failure (`fluent light diagnostics`) immediately after the aborted run under load, then 20 consecutive clean runs (134/134); the test passed 30/30 in isolation. Recorded as a load-related flake, not masked with retries. | Fixed; flake monitored |
+| Native chrome warm open, GPU, cleanup | Native hardware, controlled load. See [performance](../PERFORMANCE_BUDGETS.md#stage-11-stabilization--25-november-2026). Bimodal warm-open stall found and fixed. | Met |
+| Native chrome after fix | Real WKWebView smoke (`verify-macos-webview.py`) passed; post-layout introspection 3 glass, 2 visual-effect views, split view, toolbar; own-window capture. | Passed |
+| macOS accessibility preferences | User approved display-preference toggles (not VoiceOver). `defaults write com.apple.universalaccess` refused by macOS TCC; no setting changed; originals (all off) re-read. | Pending release gate: toggle by hand or grant Full Disk Access |
+| VoiceOver | Not run (user declined VoiceOver in this pass). | Pending release gate |
+| Linux rebuild and smoke after native-chrome changes | Docker Desktop stopped and not restarted (not authorized). Ubuntu 26.04 ARM64 VMware VM running but unreachable from the host (`No route to host` on SSH; Local Network access or guest credentials needed). Native-chrome code is `cfg(target_os = "macos")`-gated and the Swift build runs only for macOS targets (code review only, no Linux compile). | Pending release gate |
+| Linux x86-64, Intel Mac, KDE/wlroots, Orca, hosted CI | No environment. | Pending release gates |
+| GLib advisory (RUSTSEC-2024-0429) | Unchanged. Linux production block preserved; no patch, fork, suppression or risk acceptance. | Blocking Linux production |
+
 ### Reproduction
 
 ```sh
@@ -63,6 +76,7 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --locked
 cargo build -p ldu-desktop --release --locked --features measurement
 python3 scripts/verify-macos-webview.py target/release/ldu-desktop
+python3 scripts/measure-macos-stability.py target/release/ldu-desktop --runs 3 --cycles 20 [--web-chrome]
 bash scripts/security-checks.sh
 ```
 

@@ -64,6 +64,31 @@ pub fn capture_path() -> Option<PathBuf> {
     path.is_absolute().then_some(path)
 }
 
+/// LDU_MEASURE_WEB_CHROME=1 keeps the web fallback chrome (A/B against native chrome).
+#[cfg(target_os = "macos")]
+pub fn web_chrome_only() -> bool {
+    std::env::var_os("LDU_MEASURE_WEB_CHROME").is_some()
+}
+
+/// LDU_MEASURE_CYCLES=n warm reopen cycles (default 5, bounded to 1..=60).
+fn cycles() -> u8 {
+    std::env::var("LDU_MEASURE_CYCLES")
+        .ok()
+        .and_then(|value| value.parse::<u8>().ok())
+        .map_or(5, |value| value.clamp(1, 60))
+}
+
+/// Reports after a dashboard close so the driver can check resource release.
+fn closed(phase: u8) {
+    #[cfg(target_os = "macos")]
+    println!(
+        "ldu closed {phase} shell-models={}",
+        crate::native_shell::live_models()
+    );
+    #[cfg(not(target_os = "macos"))]
+    println!("ldu closed {phase}");
+}
+
 pub fn page_loaded(window: &Webview, payload: &PageLoadPayload<'_>) {
     if enabled()
         && std::env::var_os("LDU_MEASURE_QA").is_some()
@@ -88,9 +113,16 @@ pub fn schedule(app: &AppHandle) {
             }
             println!("ldu background");
         });
-        thread::sleep(Duration::from_secs(25));
+        thread::sleep(Duration::from_secs(1));
+        let _ = app.run_on_main_thread(|| closed(0));
+        thread::sleep(Duration::from_secs(24));
 
-        for phase in 1..=5 {
+        let cycles = cycles();
+        let settle = std::env::var("LDU_MEASURE_GAP_MS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+            .map_or(1000, |value| value.clamp(200, 30_000));
+        for phase in 1..=cycles {
             let main = app.clone();
             let _ = app.run_on_main_thread(move || {
                 PHASE.store(phase, Ordering::Release);
@@ -104,7 +136,9 @@ pub fn schedule(app: &AppHandle) {
                     let _ = window.destroy();
                 }
             });
-            thread::sleep(Duration::from_secs(1));
+            thread::sleep(Duration::from_millis(settle));
+            let _ = app.run_on_main_thread(move || closed(phase));
+            thread::sleep(Duration::from_millis(100));
         }
         app.exit(0);
     });

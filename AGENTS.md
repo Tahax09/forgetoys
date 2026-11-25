@@ -10,7 +10,8 @@ Independent, local-first desktop utility suite for macOS and Linux (ARM64 and x8
 
 - Stage 0: approved with conditions (`4a5dc8d`).
 - Stage 1 (foundation): implemented; **not qualified**. Platform-adaptive UI with native macOS chrome done. Open gates: Linux GLib advisory, missing target environments, native assistive-technology coverage. See [ROADMAP](docs/ROADMAP.md#stage-1-acceptance-criteria) and [evidence](docs/testing/PLATFORM_MATRIX.md).
-- Do not start Stage 2 until Stage 1 gates close or are explicitly waived.
+- Stage 1.1 stabilization: done (native warm-open stall fixed, Playwright port reuse fixed, toolbar hard edge accepted). Pending gates: Linux rebuild/smoke (no reachable VM or authorized Docker), macOS accessibility toggles (TCC refused `defaults write`), VoiceOver, Orca, Intel Mac, Linux x86-64, hosted CI. See [Stage 1.1 evidence](docs/testing/PLATFORM_MATRIX.md#stage-11-stabilization--25-november-2026).
+- Stage 2 (portable utilities) authorized alongside the pending gates; Linux production stays blocked by RUSTSEC-2024-0429.
 
 ## Architecture
 

@@ -47,3 +47,19 @@ Native macOS chrome (SwiftUI sidebar/toolbar hosting the WebView), 25 November 2
 | Zero idle network | 0 inet sockets | Met (sockets only) |
 
 GPU: no separate GPU-time sampling was available without Instruments; the WebKit GPU helper footprint is unchanged (14–17 MB). Release binary 10.7 MB (measurement build, +0.2 MB for the Swift shell).
+
+## Stage 1.1 stabilization · 25 November 2026
+
+Release build with `measurement`, Apple M3 Pro, macOS 27.2.1, native hardware, AC power, Low Power Mode off. `scripts/measure-macos-stability.py` waits until the one-minute load average is ≤ 3 before each run, then performs 20 warm reopens (1 s apart) per run. Native and web chrome runs alternate (`--web-chrome` keeps the fallback chrome through the test-only `LDU_MEASURE_WEB_CHROME` switch). Three runs each, n = 60 warm opens per configuration.
+
+| Warm open (ms) | n | min | median | p90 | p95 | max | > 300 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Native chrome, before fix | 60 | 168 | 206 | 499 | 522 | 547 | 14 |
+| Native chrome, after fix | 60 | 133 | 195 | 217 | 227 | 275 | 0 |
+| Web chrome (control) | 60 | 98 | 136 | 164 | 168 | 179 | 0 |
+
+The Stage 1 outlier was not noise: native warm opens were bimodal (a 400–550 ms cluster in 23 % of opens, in every run, at idle load). Cause: SwiftUI built the hosting view lazily, so the WKWebView was detached while the page started. The fix (synchronous layout at install, [Shell.swift](../apps/desktop/src-tauri/native/Shell.swift)) removes the cluster; the warm-open budget (< 300 ms) is met with p95 227 ms. Native chrome still costs about 60 ms median per open versus web chrome. Cold start: native 546–663 ms, web 411–422 ms (budget 1.5 s).
+
+GPU (IOKit AGX `AppUsage` per-process counters, no root): app plus WebKit helpers 2.5–3.1 ms GPU per open in both modes; 0–1 ms/s with the dashboard idle. WindowServer per-open GPU time ranged 10–69 ms (native) and 2–143 ms (web): system-wide compositing noise exceeds any glass difference, so no native-chrome GPU cost is measurable with this method. Instruments GPU traces remain a release-gate follow-up.
+
+Lifecycle and cleanup over 20 open/close cycles per run: live native shell models 0 after every close (the model is released with its window), host file descriptors constant (68 native, 56 web), threads 23–28, host RSS flat (no growth across cycles), no WebKit helper left after exit. The 12 extra descriptors and ~16 MB background footprint are AppKit/SwiftUI state loaded once.

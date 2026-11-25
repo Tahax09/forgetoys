@@ -152,6 +152,9 @@ public func lduShellInstall(
     // Content scrolls under the toolbar; the system scroll-edge effect replaces the hard separator.
     window.titlebarSeparatorStyle = .none
     window.contentView = hosting
+    // Build the SwiftUI tree now so the WKWebView is back in a window before the page runs.
+    // Left to the next display cycle, WebKit can start the page detached (hidden) and throttle it.
+    hosting.layoutSubtreeIfNeeded()
     let key = window.windowNumber
     models[key] = model
     // Release the model with the window so recreated dashboards start clean.
@@ -191,6 +194,12 @@ public func lduShellDescribe(_ window: UnsafeMutableRawPointer) -> UnsafeMutable
     let web = classes.filter { $0.key == "WryWebView" || $0.key.hasSuffix("WKWebView") }.values.reduce(0, +)
     let summary = "glass=\(glass) visual-effect=\(effect) split=\(split) webview=\(web) toolbar=\(window.toolbar != nil ? 1 : 0) appkit=\(Int(NSAppKitVersion.current.rawValue))"
     return strdup(summary)
+}
+
+/// Test-only lifecycle probe: shell models still alive (one per open dashboard window).
+@_cdecl("ldu_shell_live")
+public func lduShellLive() -> Int32 {
+    Int32(models.count)
 }
 
 @_cdecl("ldu_shell_free")
