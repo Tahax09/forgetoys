@@ -64,7 +64,7 @@ pub const UTILITIES: [Utility; 6] = [
         description: "Find applications and run built-in actions.",
         required: &[C::AppCatalog],
         optional: &[C::GlobalShortcut],
-        implementation_stage: 2,
+        implementation_stage: 3,
     },
     Utility {
         id: U::BatchRename,
@@ -96,7 +96,7 @@ pub const UTILITIES: [Utility; 6] = [
         description: "Keep the computer awake for a set time.",
         required: &[C::IdleInhibit],
         optional: &[],
-        implementation_stage: 2,
+        implementation_stage: 3,
     },
     Utility {
         id: U::ColorPicker,

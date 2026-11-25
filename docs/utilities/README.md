@@ -1,0 +1,22 @@
+# Utility implementation policy
+
+Applies to Stage 2 and every later utility. Upstream pin: Microsoft PowerToys [v0.102.3101 at `e84973c`](https://github.com/microsoft/PowerToys/tree/e84973c4f3724eeedd34d836559dac32734c3e22) (MIT).
+
+Before implementing a utility:
+
+1. Inspect the pinned upstream source, behavior, algorithms and tests for that utility only. Identify portable code, specifications and fixtures worth reusing.
+2. Evaluate mature open-source implementations and maintained libraries for licensing, maintenance, security, ARM64/x86-64 and Linux/macOS support, dependency footprint, performance and accessibility.
+3. Prefer public native OS APIs for platform-specific work. Write custom code only where existing options are unsuitable or incomplete.
+4. Keep upstream functional parity where practical; document intentional improvements and deviations.
+
+Never introduce Wine, Windows runtime dependencies, unapproved forks, unnecessary external processes or mandatory cloud services. Reuse the existing module lifecycle (`ldu_core::runtime`), capability policy and typed command contracts. Maintain upstream attribution in [NOTICE.md](../../NOTICE.md) and record each approved dependency there and in the SPDX inventory produced by `scripts/security-checks.sh`.
+
+Each utility record states: implementation strategy, upstream references, reused code or fixtures, dependencies and license obligations, limits, deviations and platform limitations.
+
+| Utility | Stage | Record |
+| --- | --- | --- |
+| Batch Rename | 2 · implemented | [BATCH_RENAME.md](BATCH_RENAME.md) |
+| Image Resizer | 2 · implemented | [IMAGE_RESIZER.md](IMAGE_RESIZER.md) |
+| Text Transformations | 2 · implemented | [TEXT_TRANSFORMATIONS.md](TEXT_TRANSFORMATIONS.md) |
+| Color Picker | 2 · portable math; 3 · UI, sampling, clipboard, history | [COLOR_PICKER.md](COLOR_PICKER.md) |
+| Command Palette, Awake | 3 | Not started |

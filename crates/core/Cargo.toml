@@ -9,3 +9,11 @@ publish.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+# Linear-time regex for Batch Rename search (already in the graph via tauri-utils).
+regex = { version = "1.13", default-features = false, features = ["std", "unicode", "perf"] }
+# NFC for Unicode collision keys (already in the graph via url/idna).
+icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
+# No-clobber rename (renamex_np / renameat2) and O_NOFOLLOW (already in the graph).
+libc = "0.2.191"
+# JPEG/PNG decode, resize and encode for Image Resizer. Only these two codecs are enabled.
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }

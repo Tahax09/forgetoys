@@ -1,0 +1,17 @@
+# Color Picker · portable color math
+
+**Stage 2 scope.** `ldu_core::color`: parsing, conversion, gamut mapping, alpha and WCAG contrast. The Color Picker UI, native sampling (NSColorSampler, X11, XDG PickColor), clipboard and history are Stage 3. No dependency was added: the math is short, and available crates (`palette`, `csscolorparser`) either lack CSS Color 4 OKLCH gamut mapping or bring broader scope than needed.
+
+**Upstream references.** [ColorFormatHelper.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/common/ManagedCommon/ColorFormatHelper.cs) (CMYK, HSL, HSV formulas, default notations), [ColorFormatConversionTest.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/colorPicker/ColorPickerUI.UnitTests/Helpers/ColorFormatConversionTest.cs) (primary-color fixtures reused as expected values), [ColorConverterTest.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/colorPicker/ColorPickerUI.UnitTests/Helpers/ColorConverterTest.cs). Oklab uses the matrix constants published with Björn Ottosson's [Oklab reference](https://bottosson.github.io/posts/oklab/) (numeric constants only, no code copied); gamut mapping follows [CSS Color 4 §13.2](https://www.w3.org/TR/css-color-4/#gamut-mapping); contrast follows [WCAG 2.2 relative luminance and contrast ratio](https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio).
+
+**Color space.** sRGB (IEC 61966-2-1, D65), straight alpha. OKLCH input outside sRGB is reported `in_gamut = false` and displayed after CSS Color 4 chroma reduction (deltaEOK, JND 0.02). Lightness ≥ 1 maps to white and ≤ 0 to black.
+
+**Formats.** Parse: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` (with or without `#`); `rgb()/rgba()` with numbers or percentages; `hsl()/hsla()`, `hsv()/hsb()` with `deg`, `rad`, `grad`, `turn`; `cmyk()`; `oklch()` with number or percentage lightness and chroma. Comma (legacy, alpha as fourth value) or space syntax with `/ alpha`. Case-insensitive, 128-character input bound; NaN, infinities and out-of-range values are rejected.
+
+**Output and round trips.** Upstream notation and integer precision: `#rrggbb` (lowercase, `#` added for CSS compatibility), `rgb(255, 0, 0)`, `hsl(0, 100%, 50%)`, `hsv(0, 100%, 100%)`, `cmyk(0%, 100%, 100%, 0%)`; OKLCH as `oklch(0.62796 0.25768 29.234)` (5/5/3 decimals). HEX, RGB and OKLCH round-trip every 8-bit sRGB color exactly. Integer HSL, HSV and CMYK quantize: the documented bound is ≤ 5/255 per channel (measured on a 3-step grid and in 20,000 random cases). Alpha round-trips within 1/255; non-opaque colors add `rgba`/`hsla`/`hsva` or `/ alpha`.
+
+**Achromatic values.** Hue is 0 when undefined (upstream `GetHue` behavior); OKLCH chroma below 0.0002 reports chroma 0 and hue 0.
+
+**CMYK.** Naive device-independent formula `K = 1 − max(R, G, B)`. It is an approximation: no ICC print profile, ink limits or dot gain. Do not use it for print proofing.
+
+**Contrast.** WCAG 2.2: sRGB linearization (0.04045 threshold), luminance 0.2126/0.7152/0.0722, ratio (L1 + 0.05)/(L2 + 0.05). A translucent foreground is composited over the opaque background; a translucent background is refused. Thresholds compare the exact ratio (4.4999 fails 4.5); display truncates to two decimals. Fixtures: black/white 21:1, `#777777` on white 4.47:1 (fails AA), `#767676` 4.54:1 (passes AA).
