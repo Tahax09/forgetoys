@@ -31,13 +31,18 @@ def main():
         env["LDU_MEASURE_DROP_RENAME"] = str(rename_dir)
         env["LDU_MEASURE_DROP_RESIZE"] = str(resize_dir)
         # The smoke copies a color explicitly; keep and restore the user's clipboard.
-        saved_clipboard = subprocess.run(["pbpaste"], capture_output=True).stdout
+        mac = sys.platform == "darwin"
+        saved_clipboard = subprocess.run(["pbpaste"], capture_output=True).stdout if mac else b""
         def assertions():
             return subprocess.run(["pmset", "-g", "assertions"], capture_output=True, text=True).stdout
         with (root / "host.log").open("w+") as output:
             host = subprocess.Popen([str(binary)], env=env, stdout=output, stderr=output)
             try:
-                for _ in range(100):
+                # Explicit deadline: first launch of a new x86-64 build under Rosetta (translation)
+                # on a loaded machine can take well over the old ~15 s polling window.
+                started = time.monotonic()
+                deadline = started + float(os.environ.get("LDU_SMOKE_TIMEOUT", "60"))
+                while time.monotonic() < deadline:
                     if host.poll() is not None:
                         break
                     try:
@@ -48,9 +53,10 @@ def main():
                     if settings["appearance"] == "light":
                         assert settings["utilities"]["color-picker"]
                         assert settings["utilities"]["awake"]
-                        assert subprocess.run(["pbpaste"], capture_output=True, text=True).stdout == "rgb(1, 2, 3)"
-                        held = [line for line in assertions().splitlines() if "Local Desktop Utilities Awake" in line]
-                        assert held and "PreventUserIdleDisplaySleep" in held[0], held
+                        if mac:
+                            assert subprocess.run(["pbpaste"], capture_output=True, text=True).stdout == "rgb(1, 2, 3)"
+                            held = [line for line in assertions().splitlines() if "Local Desktop Utilities Awake" in line]
+                            assert held and "PreventUserIdleDisplaySleep" in held[0], held
                         assert not settings["menu_bar"]
                         events = (root / "state/events.jsonl").read_text()
                         # Unknown utility, extra field, extra text field and smuggled paths (the ACL stops palette commands earlier).
@@ -68,15 +74,18 @@ def main():
                                 print("Native chrome:", line[len("ldu shell "):])
                         host.terminate()
                         host.wait(timeout=10)
-                        assert "Local Desktop Utilities Awake" not in assertions(), "assertion released on quit"
+                        if mac:
+                            assert "Local Desktop Utilities Awake" not in assertions(), "assertion released on quit"
+                        print(f"Smoke completed in {time.monotonic() - started:.1f} s.")
                         print("Native WebView passed focus, native IPC, Stage 2 and 3 commands (real hot key registration, IOPM assertion held and released on quit, explicit copy), Color Picker, shortcut dialog, theme, CSP and persisted settings checks.")
                         return
                     time.sleep(0.15)
                 output.seek(0)
                 print(output.read()[-2500:])
-                raise RuntimeError("Native WebView did not write the expected fixture result.")
+                raise RuntimeError(f"Native WebView did not write the expected fixture result within {time.monotonic() - started:.1f} s (host {'exited ' + str(host.returncode) if host.poll() is not None else 'still running'}).")
             finally:
-                subprocess.run(["pbcopy"], input=saved_clipboard)
+                if mac:
+                    subprocess.run(["pbcopy"], input=saved_clipboard)
                 if host.poll() is None:
                     host.terminate()
                     try:

@@ -149,20 +149,30 @@
   assert(converted.hex === "#ff0000" && converted.formats.cmyk === "cmyk(0%, 100%, 100%, 0%)", "color engine through IPC");
   assert((await invoke("color_contrast", { foreground: "#767676", background: "#ffffff" })).aa_normal, "contrast through IPC");
   assert(await fails(invoke("color_copy", { input: "rm -rf /" }), { color: "unknown-syntax" }), "only colors can be copied");
-  await invoke("color_copy", { input: "#336699" });
+  const available = (name) => snapshot.capabilities.some((c) => c.capability === name && c.state === "available");
   await invoke("color_history", { enabled: true, remove: null, clear: false });
-  await invoke("color_copy", { input: "rgb(1, 2, 3)" });
-  assert((await invoke("dashboard_snapshot")).settings.color_picker.history[0] === "#010203", "history remembers when on");
+  if (available("clipboard")) {
+    await invoke("color_copy", { input: "#336699" });
+    await invoke("color_copy", { input: "rgb(1, 2, 3)" });
+    assert((await invoke("dashboard_snapshot")).settings.color_picker.history[0] === "#010203", "history remembers when on");
+  } else {
+    assert(await fails(invoke("color_copy", { input: "#336699" }), "unsupported"), "copy refused without a clipboard");
+  }
   await invoke("color_history", { enabled: false, remove: null, clear: false });
   assert((await invoke("dashboard_snapshot")).settings.color_picker.history.length === 0, "turning history off clears it");
 
   // Awake stays on until the host exits, so the driver can see the assertion and its release.
   await invoke("set_utility_enabled", { id: "awake", enabled: true });
-  const timed = await invoke("awake_set", { request: { mode: "timed", minutes: 5, keep_display: false } });
-  assert(timed.active && timed.remaining_seconds === 300, "timed Awake");
-  assert(await fails(invoke("awake_set", { request: { mode: "timed", minutes: 0, keep_display: false } }), { awake: "invalid-duration" }), "invalid duration refused");
-  assert(!(await invoke("awake_status", {})).active, "a refused request leaves nothing held");
-  await invoke("awake_set", { request: { mode: "indefinite", keep_display: true } });
+  if (available("idle-inhibit")) {
+    const timed = await invoke("awake_set", { request: { mode: "timed", minutes: 5, keep_display: false } });
+    assert(timed.active && timed.remaining_seconds === 300, "timed Awake");
+    assert(await fails(invoke("awake_set", { request: { mode: "timed", minutes: 0, keep_display: false } }), { awake: "invalid-duration" }), "invalid duration refused");
+    assert(!(await invoke("awake_status", {})).active, "a refused request leaves nothing held");
+    await invoke("awake_set", { request: { mode: "indefinite", keep_display: true } });
+  } else {
+    // No sleep-inhibition interface: Awake fails closed and holds nothing.
+    assert(await fails(invoke("awake_set", { request: { mode: "indefinite", keep_display: true } }), "unavailable"), "Awake fails closed");
+  }
   assert(await fails(invoke("file_selection", { target: "image-resizer" }), "unavailable"), "disabling stops the utility");
 
   document.querySelector("button[aria-label='Edit shortcut']").click();

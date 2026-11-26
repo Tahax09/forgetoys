@@ -1,4 +1,4 @@
-name: Verify foundation
+name: Verify
 on:
   push:
   pull_request:
@@ -62,12 +62,31 @@ jobs:
             npx playwright install --with-deps chromium webkit
             npx playwright test --ignore-snapshots
           fi
+      - name: Keep Playwright failure traces
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: playwright-traces-${{ matrix.target }}
+          path: apps/desktop/test-results/
+          if-no-files-found: ignore
       - name: Verify Rust workspace
         run: |
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
           cargo test --workspace --locked
           cargo build --workspace --release --locked
+      - name: Real WebView smoke (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cargo build -p ldu-desktop --release --locked --features measurement
+          python3 scripts/verify-macos-webview.py target/release/ldu-desktop
+      - name: Real WebKitGTK smoke under Xvfb (X11, no desktop session)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y xvfb xauth dbus-x11
+          cargo build -p ldu-desktop --release --locked --features measurement
+          export XDG_SESSION_TYPE=x11 NO_AT_BRIDGE=1
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" python3 scripts/verify-macos-webview.py target/release/ldu-desktop
 
   security:
     runs-on: ubuntu-24.04
@@ -93,6 +112,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: stage1-source-spdx
-          path: artifacts/stage1-source.spdx.json
+          name: source-spdx
+          path: artifacts/source.spdx.json
           if-no-files-found: error

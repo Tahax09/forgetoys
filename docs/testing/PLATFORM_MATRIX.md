@@ -105,6 +105,38 @@ Across target rows test assistive technology and keyboard focus, forced scaling/
 | X11 color sampling | Not implemented; reported unsupported. | Unsupported |
 | VoiceOver, Orca, hosted CI, Linux desktops, native Intel, multi-monitor/HDR sampling | No environment or interaction. | Pending release gates |
 
+### Stage 3.1 native runtime qualification · 26 November 2026
+
+Linux access diagnosis (read-only; no network, firewall or VM changes): the only Ubuntu guest on this Mac (VMware Fusion, "Nika 26.04 D", ARM64, NAT) was powered off; when it ran earlier the host got `No route to host` on port 22 although the NAT route existed (consistent with macOS Local Network privacy for the calling app or no listening sshd in the guest). No SSH key or credentials for it exist on the Mac and the SSH agent is empty. No AMD64 Ubuntu environment was found: Tailscale is stopped, previously known hosts 192.168.99.102/104 and 100.72.62.28 do not answer on port 22, and UTM's VM list needs Automation permission. The user chose to keep Linux pending; no connection was retried.
+
+| Platform / session | Batch Rename, Image Resizer, Text | Command Palette (discover, launch) | Global shortcut | Awake | Clipboard | Color sampling | File chooser | File drop |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| macOS 27.2 ARM64 · native | Pass | Pass | Pass (Carbon) | Pass (`pmset`) | Pass | Untested (needs a click; [checklist](MACOS_MANUAL_CHECKLIST.md)) | Untested (needs a click) | Pass for host handling (simulated drop); Finder drag untested |
+| macOS x86-64 · **Rosetta 2** on Apple Silicon | Pass | Pass | Pass | Pass | Pass | Untested | Untested | Pass for host handling (simulated) |
+| macOS x86-64 · native Intel | Untested | Untested | Untested | Untested | Untested | Untested | Untested | Untested |
+| Linux ARM64 / x86-64 · X11 | Untested (type-checked) | Untested (type-checked) | Untested (X11 key grab) | Untested (Inhibit portal, probed) | Untested (GTK) | Untested (PickColor portal if advertised, else unsupported) | Untested (FileChooser portal if advertised) | Untested |
+| Linux · GNOME Wayland | Untested | Untested | Untested (GlobalShortcuts portal if advertised, else unsupported) | Untested | Untested | Untested (PickColor portal) | Untested (portal) | Untested |
+| Linux · KDE Plasma Wayland | Untested | Untested | Untested (portal) | Untested | Untested | Untested (portal) | Untested (portal) | Untested |
+| Linux · wlroots (e.g. Sway) | Untested | Untested | Untested (portal if the backend offers it) | Untested | Untested | Untested (portal) | Untested (portal) | Untested |
+
+Pass = run on that platform in this or the Stage 3 session; Untested = no environment; type-checked = `cargo clippy -D warnings` for aarch64 and x86-64 Linux with a stub `pkg-config` (no linking or execution). Portal-backed rows are decided at startup from the portal's advertised interface versions and fail closed when an interface is missing.
+
+Stage 3.1 runtime results on macOS (native ARM64 unless noted):
+
+| Check | Result |
+| --- | --- |
+| Real-WebView smoke, ARM64 | Pass (3.1 s) after all Stage 3.1 changes |
+| Real-WebView smoke, x86-64 under Rosetta 2 | First launch of a freshly built binary **failed** the harness's fixed ~15 s window at load average ~100; immediate rerun passed in 7.4 s. Suspected cause: first-launch Rosetta translation plus load (not proven). Harness now has an explicit 60 s deadline and reports elapsed time and host state |
+| Idle, no utilities, 5 min | 0.010 % of one core, 54–55 MB footprint, 0 inet sockets (Networking helper only) |
+| Idle, Command Palette + Awake + Color Picker on, palette hidden but warm, 5 min | 0.21–0.36 % of one core, 99–108 MB (WebContent and GPU helpers alive). Search-field blur on hide did not change this |
+| Same, after the hidden palette is released | 0.013–0.020 % of one core, 54.1–54.5 MB (two runs, 150 s and 300 s). The palette now releases its WebView after 2 minutes hidden |
+| Measurement error found and discarded | One 300 s run read 1.7 % because a second app instance I started for observation overlapped the window and its new WebKit helpers were attributed to the measured app |
+| Playwright | 7 runs of 208 tests after the change; one run had 6 Chromium "macos light" failures at load average 140–183 (heavy unrelated workloads: a 400 % CPU process and a running Docker VM). Their messages were lost because the next run cleared `test-results/`. 27 targeted reruns passed. A new reporter appends every failure with its message, load and trace path to `test-failure-log/failures.jsonl`, which later runs do not clear |
+| Warm-open and palette latency re-measurement | Not repeated: the load average stayed above 40 for hours (unrelated workloads), so controlled numbers were not possible. Stage 3 values stand |
+| Security | cargo-deny bans/licenses/sources ok; only the reviewed glib and proc-macro-error advisories; no leaks; dependency boundaries hold; SPDX 454 packages |
+
+Stage 3.1 changes, all type-checked for both Linux targets and run on macOS: XDG GlobalShortcuts portal for Wayland shortcuts (state "pending" until the desktop confirms), PickColor portal on X11 when advertised, FileChooser portal for Linux file selection, portal probing at startup for sampling, shortcuts, sleep inhibition and file choosing, a portable real-app smoke that follows reported capabilities (so CI and a future Linux VM can run it), a dependency-boundary check, a macOS manual checklist, and an updated (not pushed, no remote configured) hosted CI workflow with native ARM64/x86-64 macOS and Linux jobs, real-WebView smokes and Playwright trace upload.
+
 ### Reproduction
 
 ```sh

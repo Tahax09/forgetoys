@@ -86,3 +86,13 @@ Release measurement build, Apple M3 Pro, macOS 27.2.1, native hardware, load ave
 | Built-in query latency < 50 ms (2,000 entries) | 1.54 ms per query (release, core benchmark) | Met |
 
 Palette memory and five-minute idle CPU with the palette enabled, Linux and Intel hardware are not yet measured.
+
+## Stage 3.1 idle · 26 November 2026
+
+`scripts/measure-macos-idle.py` (30 s settle, 300 s window unless noted, host plus WebKit helpers it started, `footprint(1)`), release measurement build, native ARM64.
+
+| Configuration | CPU (one core) | Footprint | Budget |
+| --- | --- | --- | --- |
+| No utilities enabled | 0.010 % | 54–55 MB | CPU met (≤ 0.2 %); footprint above the 35 MiB quiescent target (known Stage 1 deviation: WebKit Networking helper and AppKit/SwiftUI state) |
+| Palette, Awake, Color Picker on; palette hidden and warm | 0.21–0.36 % | 99–108 MB | Within "palette at rest" (≤ 0.5 %, ≤ 140 MiB) |
+| Same after the hidden palette is released (2 min) | 0.013–0.020 % | 54.1–54.5 MB | Quiescent CPU met |

@@ -7,7 +7,7 @@ const port = 4317;
 export default defineConfig({
   testDir: "tests/visual",
   fullyParallel: true,
-  reporter: [["list"]],
+  reporter: [["list"], ["./tests/failure-log-reporter.ts"]],
   // Baselines are per engine and OS because native system fonts differ.
   snapshotPathTemplate: "tests/visual/baselines/{platform}-{projectName}/{arg}{ext}",
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.002, animations: "disabled", caret: "hide" } },

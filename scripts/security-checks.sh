@@ -26,6 +26,7 @@ else
 fi
 cargo deny --locked check --hide-inclusion-graph advisories licenses bans sources || result=1
 node scripts/check-npm-licenses.mjs || result=1
+bash scripts/check-dependency-boundaries.sh || result=1
 if have gitleaks; then
   gitleaks git --redact --no-banner "$root" || result=1
 else

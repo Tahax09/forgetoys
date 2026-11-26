@@ -12,3 +12,4 @@
 # Playwright output
 /apps/desktop/test-results/
 /apps/desktop/playwright-report/
+/apps/desktop/test-failure-log/
