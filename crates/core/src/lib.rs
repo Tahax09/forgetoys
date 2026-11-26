@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: MIT
+pub mod awake;
+pub mod calc;
 pub mod color;
 mod fsutil;
+pub mod palette;
 pub mod registry;
 pub mod rename;
 pub mod resize;
 pub mod runtime;
 pub mod settings;
+pub mod shortcut;
 pub mod text;
 
 /// Seeded xorshift generator for dependency-free property tests.

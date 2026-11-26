@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 use crate::registry::{UtilityId, UTILITIES};
+use crate::shortcut::{self, Action};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -10,7 +11,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 const LIMIT: u64 = 16 * 1024;
 static NONCE: AtomicU64 = AtomicU64::new(0);
 
@@ -30,6 +31,70 @@ pub struct Settings {
     pub appearance: Appearance,
     pub menu_bar: bool,
     pub utilities: BTreeMap<UtilityId, bool>,
+    pub shortcuts: BTreeMap<Action, shortcut::Setting>,
+    pub awake: AwakePrefs,
+    pub color_picker: ColorPrefs,
+}
+
+/// Last Awake choices, restored in the form; a lease is never restored at startup.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AwakePrefs {
+    pub minutes: u32,
+    pub keep_display: bool,
+}
+
+/// Color history is off by default and bounded; turning it off clears it.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ColorPrefs {
+    pub history_enabled: bool,
+    pub history: Vec<String>,
+}
+
+pub const HISTORY_LIMIT: usize = 20;
+
+impl ColorPrefs {
+    /// Adds a `#rrggbb[aa]` color to the front, de-duplicated and bounded. No-op when disabled.
+    pub fn remember(&mut self, hex: &str) {
+        if !self.history_enabled || !valid_hex(hex) {
+            return;
+        }
+        self.history.retain(|h| h != hex);
+        self.history.insert(0, hex.to_owned());
+        self.history.truncate(HISTORY_LIMIT);
+    }
+
+    fn valid(&self) -> bool {
+        self.history.len() <= HISTORY_LIMIT
+            && self.history.iter().all(|h| valid_hex(h))
+            && (self.history_enabled || self.history.is_empty())
+    }
+}
+
+fn valid_hex(hex: &str) -> bool {
+    hex.strip_prefix('#').is_some_and(|digits| {
+        (digits.len() == 6 || digits.len() == 8)
+            && digits
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
+fn default_shortcuts() -> BTreeMap<Action, shortcut::Setting> {
+    shortcut::ACTIONS
+        .iter()
+        .map(|a| (*a, shortcut::Setting::Default))
+        .collect()
+}
+
+impl Default for AwakePrefs {
+    fn default() -> Self {
+        Self {
+            minutes: 60,
+            keep_display: false,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -39,8 +104,20 @@ impl Default for Settings {
             appearance: Appearance::System,
             menu_bar: false,
             utilities: UTILITIES.iter().map(|item| (item.id, false)).collect(),
+            shortcuts: default_shortcuts(),
+            awake: AwakePrefs::default(),
+            color_picker: ColorPrefs::default(),
         }
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VersionOne {
+    version: u32,
+    appearance: Appearance,
+    menu_bar: bool,
+    utilities: BTreeMap<UtilityId, bool>,
 }
 
 #[derive(Deserialize)]
@@ -78,7 +155,7 @@ impl Loaded {
 
 enum Decoded {
     Current(Settings),
-    Migrated(Settings),
+    Migrated(Settings, &'static str),
     Future,
     Corrupt,
 }
@@ -94,13 +171,30 @@ fn decode(bytes: &[u8]) -> Decoded {
     };
     match header.version {
         VERSION => match serde_json::from_slice::<Settings>(bytes) {
-            Ok(mut settings) => {
+            Ok(mut settings)
+                if settings.color_picker.valid() && settings.awake.minutes <= 24 * 60 =>
+            {
                 for item in UTILITIES {
                     settings.utilities.entry(item.id).or_insert(false);
                 }
+                for action in shortcut::ACTIONS {
+                    settings.shortcuts.entry(action).or_default();
+                }
                 Decoded::Current(settings)
             }
-            Err(_) => Decoded::Corrupt,
+            _ => Decoded::Corrupt,
+        },
+        1 => match serde_json::from_slice::<VersionOne>(bytes) {
+            Ok(old) if old.version == 1 => {
+                let mut settings = Settings {
+                    appearance: old.appearance,
+                    menu_bar: old.menu_bar,
+                    ..Settings::default()
+                };
+                settings.utilities.extend(old.utilities);
+                Decoded::Migrated(settings, "v1")
+            }
+            _ => Decoded::Corrupt,
         },
         0 => match serde_json::from_slice::<VersionZero>(bytes) {
             Ok(old) if old.version == 0 && old.enabled_utilities.len() <= UTILITIES.len() => {
@@ -113,7 +207,7 @@ fn decode(bytes: &[u8]) -> Decoded {
                         return Decoded::Corrupt;
                     }
                 }
-                Decoded::Migrated(settings)
+                Decoded::Migrated(settings, "v0")
             }
             _ => Decoded::Corrupt,
         },
@@ -172,8 +266,8 @@ impl Store {
         }
         let (settings, status) = match decode(&bytes) {
             Decoded::Current(settings) => (settings, LoadStatus::Loaded),
-            Decoded::Migrated(settings) => {
-                self.archive("v0", &bytes)?;
+            Decoded::Migrated(settings, from) => {
+                self.archive(from, &bytes)?;
                 self.save(&settings)?;
                 (settings, LoadStatus::Migrated)
             }
@@ -385,19 +479,76 @@ mod tests {
         let dir = Fixture::new();
         let store = Store::open(dir.0.clone()).unwrap();
         assert!(matches!(
-            decode(br#"{"version":1,"appearance":"neon","menu_bar":false,"utilities":{}}"#),
+            decode(br#"{"version":2,"appearance":"neon","menu_bar":false,"utilities":{},"shortcuts":{},"awake":{"minutes":1,"keep_display":false},"color_picker":{"history_enabled":false,"history":[]}}"#),
             Decoded::Corrupt
         ));
         assert!(matches!(decode(br#"{"version":1,"appearance":"light","menu_bar":false,"utilities":{"alien":true}}"#), Decoded::Corrupt));
+        // History must be bounded, well-formed and empty while disabled.
+        for color in [
+            r##"{"history_enabled":false,"history":["#000000"]}"##,
+            r##"{"history_enabled":true,"history":["red"]}"##,
+            r##"{"history_enabled":true,"history":["#00000"]}"##,
+        ] {
+            let text = format!(
+                r#"{{"version":2,"appearance":"light","menu_bar":false,"utilities":{{}},"shortcuts":{{}},"awake":{{"minutes":1,"keep_display":false}},"color_picker":{color}}}"#
+            );
+            assert!(
+                matches!(decode(text.as_bytes()), Decoded::Corrupt),
+                "{color}"
+            );
+        }
         store.save(&Settings::default()).unwrap();
         let file = dir.0.join("settings.json");
         let before = fs::read(&file).unwrap();
         let invalid = Settings {
-            version: 2,
+            version: 3,
             ..Settings::default()
         };
         assert!(store.save(&invalid).is_err());
         assert_eq!(fs::read(&file).unwrap(), before);
+    }
+
+    #[test]
+    fn migrates_version_one_and_keeps_choices() {
+        let dir = Fixture::new();
+        let store = Store::open(dir.0.clone()).unwrap();
+        let v1 = br#"{"version":1,"appearance":"light","menu_bar":true,"utilities":{"awake":true,"batch-rename":false}}"#;
+        fs::write(dir.0.join("settings.json"), v1).unwrap();
+        let loaded = store.load();
+        assert_eq!(loaded.status, LoadStatus::Migrated);
+        assert_eq!(
+            (loaded.settings.appearance, loaded.settings.menu_bar),
+            (Appearance::Light, true)
+        );
+        assert!(loaded.settings.utilities[&UtilityId::Awake]);
+        assert_eq!(
+            loaded.settings.shortcuts[&Action::CommandPalette],
+            shortcut::Setting::Default
+        );
+        assert!(!loaded.settings.color_picker.history_enabled);
+        assert_eq!(store.load().status, LoadStatus::Loaded);
+        let archive = fs::read_dir(&dir.0)
+            .unwrap()
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().starts_with("settings-v1"))
+            .unwrap();
+        assert_eq!(fs::read(archive.path()).unwrap(), v1);
+    }
+
+    #[test]
+    fn color_history_is_bounded_and_off_by_default() {
+        let mut prefs = ColorPrefs::default();
+        prefs.remember("#112233");
+        assert!(prefs.history.is_empty());
+        prefs.history_enabled = true;
+        for i in 0..30 {
+            prefs.remember(&format!("#0000{i:02x}"));
+        }
+        prefs.remember("#000005");
+        prefs.remember("not a color");
+        assert_eq!(prefs.history.len(), HISTORY_LIMIT);
+        assert_eq!(prefs.history[0], "#000005");
+        assert_eq!(prefs.history.iter().filter(|h| *h == "#000005").count(), 1);
     }
 
     #[cfg(unix)]
