@@ -87,7 +87,12 @@ struct ShellView: View {
                     if section.title.isEmpty {
                         rows(section.items)
                     } else {
-                        Section(section.title) { rows(section.items) }
+                        Section {
+                            rows(section.items)
+                        } header: {
+                            // Keep these labels legible over the system sidebar material.
+                            Text(section.title).foregroundStyle(.primary)
+                        }
                     }
                 }
             }

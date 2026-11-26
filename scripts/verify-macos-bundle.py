@@ -21,6 +21,8 @@ def main():
     binary = contents / "MacOS" / config["mainBinaryName"]
     arch = subprocess.check_output(["lipo", "-archs", binary], text=True).strip()
     assert info["CFBundleIdentifier"] == config["identifier"], info["CFBundleIdentifier"]
+    assert info["CFBundleName"] == info["CFBundleDisplayName"] == config["productName"]
+    assert info["CFBundlePackageType"] == "APPL"
     assert info["CFBundleExecutable"] == binary.name, info["CFBundleExecutable"]
     assert info["LSMinimumSystemVersion"] == config["bundle"]["macOS"]["minimumSystemVersion"]
     assert info["CFBundleShortVersionString"] == config["version"]
@@ -32,6 +34,8 @@ def main():
     assert arch == expected_arch, (arch, expected_arch)
     print("Revision", subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
     print("Identifier", info["CFBundleIdentifier"])
+    print("Application", info["CFBundleDisplayName"], info["CFBundleShortVersionString"])
+    print("Minimum macOS", info["LSMinimumSystemVersion"])
     print("Architecture", arch)
     for item in (contents / "Info.plist", binary, icon):
         print(hashlib.sha256(item.read_bytes()).hexdigest(), item.relative_to(bundle))

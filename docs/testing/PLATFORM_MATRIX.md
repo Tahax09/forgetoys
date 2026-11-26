@@ -166,3 +166,17 @@ Stage 3.1 evidence accepted at `976e4f4`. The integration below used native Appl
 | Local app bundle | Offline Tauri packaging stopped on the missing locked `adler2 2.0.1` archive. Automatic review declined an online dependency restore. Full bundle metadata and integrity verification remain pending. The verification workflow includes an unsigned macOS bundle check for both architectures. |
 | Security and SBOM | OSV reported GLib `RUSTSEC-2024-0429`, `proc-macro-error` `RUSTSEC-2024-0370`, and the chrono lockfile entry `RUSTSEC-2026-0543`. Cargo-deny advisory checks failed. Bans, licenses, sources, npm license declarations, dependency boundaries and the Git history secret scan passed. Syft regenerated `artifacts/source.spdx.json` as SPDX 2.3 with 454 package entries. |
 | Remaining platform evidence | ForgeToys x86-64 execution was not rerun. Stage 3.1 Rosetta evidence remains translated. Earlier Linux results remain type-check only. Native Intel, Linux desktops, macOS manual checks, VoiceOver, Orca and hosted CI stay pending. Linux production packaging stays blocked. |
+
+## B7 packaging and sidebar contrast · 26 November 2026
+
+Native Apple Silicon macOS 27.2.1, Xcode 27.2. The locked Cargo and npm dependency fetches used crates.io and npm. Both lockfile SHA-256 values matched their pre-fetch values.
+
+| Check | Result |
+| --- | --- |
+| Standard macOS development bundle | Tauri built `ForgeToys.app` from cached locked inputs in offline mode. Metadata verified `ForgeToys` 0.1.0, `io.github.tahax09.forgetoys`, minimum macOS 14.0, `forgetoys` as the ARM64 executable, and the exact approved ICNS. The bundle passed strict resource verification after local ad hoc signing. Developer ID signing and notarization remain release gates. |
+| Standard bundle startup | Using a disposable home and the normal macOS Application Support paths, the bundle migrated a version-0 settings fixture to version 2, preserved the source and its archive, and recorded only one startup across two launches. |
+| Packaged native WebView | The separate measurement bundle passed migration, duplicate-instance, native chrome, IPC, file workflow, clipboard, shortcut, Awake and CSP checks in 5.0 s. |
+| Sidebar heading contrast | The app's SwiftUI section headers inherited the sidebar's muted default. Setting the app-supplied text to the system primary label style raised the sampled `System Tools` heading from 1.92:1 to 19.26:1 in light mode and from 2.43:1 to 12.67:1 in dark mode. Native glass and toolbar were present in both modes. [Updated About capture](../design/native/forgetoys-about.png). |
+| Regression checks | Formatter, locked Clippy, 87 Rust tests with one ignored benchmark, seven frontend tests and both production builds passed. Chromium and WebKit passed all 212 Playwright checks. |
+| Preserved failures | Offline npm initially lacked the locked Vite archive. One Swift compile received the same cache path in two spellings and reported a duplicate Clang module, then crashed. A fresh canonical module-cache path passed. An unsealed development bundle failed signature resource verification and was retained in logs before ad hoc signing. |
+| Remaining qualification | Native Intel, Linux desktops, VoiceOver, Orca, manual macOS color sampling and file selection, native accessibility preferences and installed icon appearance remain pending. Linux production packaging stays blocked by RUSTSEC-2024-0429. |
