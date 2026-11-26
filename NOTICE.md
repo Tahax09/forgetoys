@@ -41,3 +41,15 @@ Batch Rename, Image Resizer, Text Transformations and the Color Picker math reim
 | regex 1.13, icu_normalizer 2.4, libc 0.2 (now direct) | MIT OR Apache-2.0; Unicode-3.0; MIT OR Apache-2.0 | Already in the graph through Tauri |
 
 The SPDX source inventory from `scripts/security-checks.sh` covers these lockfile entries; it was not regenerated in this stage because the script's Syft step needs Docker, which was not authorized.
+
+## Stage 3 utilities
+
+Command Palette, Awake and Color Picker reimplement behavior documented by the pinned upstream PowerToys sources (MIT): Command Palette apps and calculator extensions, the PowerToys Run fuzzy matcher, and Awake's modes. No upstream code was copied. References per utility are in [docs/utilities](docs/utilities/README.md).
+
+| Dependency added in Stage 3 | License identifier | Scope |
+| --- | --- | --- |
+| global-hotkey 0.10 | Apache-2.0 OR MIT | Global shortcuts (Carbon on macOS, X11 on Linux) |
+| x11rb, x11rb-protocol, xkeysym, rustix, gethostname, errno, linux-raw-sys | MIT OR Apache-2.0 family (cargo-deny licenses ok) | X11 key grab, Linux only |
+| gio, glib, gtk, gdk 0.18 (now direct, Linux only) | MIT | Desktop entries, portals over D-Bus, clipboard; already in the graph |
+
+The SPDX source inventory was regenerated with local Syft: 454 packages.

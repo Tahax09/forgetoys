@@ -30,6 +30,10 @@ def main():
         (resize_dir / "pixel.png").write_bytes(png)
         env["LDU_MEASURE_DROP_RENAME"] = str(rename_dir)
         env["LDU_MEASURE_DROP_RESIZE"] = str(resize_dir)
+        # The smoke copies a color explicitly; keep and restore the user's clipboard.
+        saved_clipboard = subprocess.run(["pbpaste"], capture_output=True).stdout
+        def assertions():
+            return subprocess.run(["pmset", "-g", "assertions"], capture_output=True, text=True).stdout
         with (root / "host.log").open("w+") as output:
             host = subprocess.Popen([str(binary)], env=env, stdout=output, stderr=output)
             try:
@@ -41,12 +45,15 @@ def main():
                     except FileNotFoundError:
                         time.sleep(0.15)
                         continue
-                    if settings["utilities"].get("awake"):
+                    if settings["appearance"] == "light":
                         assert settings["utilities"]["color-picker"]
-                        assert settings["appearance"] == "dark"
+                        assert settings["utilities"]["awake"]
+                        assert subprocess.run(["pbpaste"], capture_output=True, text=True).stdout == "rgb(1, 2, 3)"
+                        held = [line for line in assertions().splitlines() if "Local Desktop Utilities Awake" in line]
+                        assert held and "PreventUserIdleDisplaySleep" in held[0], held
                         assert not settings["menu_bar"]
                         events = (root / "state/events.jsonl").read_text()
-                        # Unknown utility, extra field, extra text field and smuggled paths.
+                        # Unknown utility, extra field, extra text field and smuggled paths (the ACL stops palette commands earlier).
                         assert events.count("rejected-ipc") == 4, events.count("rejected-ipc")
                         assert sorted(p.name for p in rename_dir.iterdir()) == ["Image One.txt", "Image Two.txt"], list(rename_dir.iterdir())
                         assert (rename_dir / "Image One.txt").read_text() == "photo one.txt"
@@ -59,13 +66,17 @@ def main():
                             assert shell and "installed=1" in shell[0], shell
                             for line in shell:
                                 print("Native chrome:", line[len("ldu shell "):])
-                        print("Native WebView passed focus, native IPC, Stage 2 commands, Color Picker, shortcut dialog, theme, CSP and persisted settings checks.")
+                        host.terminate()
+                        host.wait(timeout=10)
+                        assert "Local Desktop Utilities Awake" not in assertions(), "assertion released on quit"
+                        print("Native WebView passed focus, native IPC, Stage 2 and 3 commands (real hot key registration, IOPM assertion held and released on quit, explicit copy), Color Picker, shortcut dialog, theme, CSP and persisted settings checks.")
                         return
                     time.sleep(0.15)
                 output.seek(0)
                 print(output.read()[-2500:])
                 raise RuntimeError("Native WebView did not write the expected fixture result.")
             finally:
+                subprocess.run(["pbcopy"], input=saved_clipboard)
                 if host.poll() is None:
                     host.terminate()
                     try:

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { type RefObject, useState } from "react";
+import { type ReactNode, type RefObject, useState } from "react";
 import {
   type Route,
   type SearchEntry,
@@ -22,8 +22,8 @@ import {
   stateNames,
   storageNames,
 } from "./model";
-import type { Platform } from "./platform";
-import { BatchRenameTool, ImageResizerTool, TextTransformationsTool } from "./tools";
+import { type Platform, chordLabel } from "./platform";
+import { AwakeTool, BatchRenameTool, ColorPickerTool, CommandPaletteTool, ImageResizerTool, type SettingsToolProps, TextTransformationsTool } from "./tools";
 
 export interface PageProps {
   snapshot: Snapshot;
@@ -37,12 +37,16 @@ export interface PageProps {
   refresh: () => void;
   bridge: DesktopBridge;
   announce: (message: string) => void;
+  update: (work: () => Promise<Snapshot>, message?: string) => void;
 }
 
-const tools: Partial<Record<UtilityId, typeof TextTransformationsTool>> = {
+const tools: Partial<Record<UtilityId, (props: SettingsToolProps) => ReactNode>> = {
   "text-transformations": TextTransformationsTool,
   "batch-rename": BatchRenameTool,
   "image-resizer": ImageResizerTool,
+  "command-palette": CommandPaletteTool,
+  awake: AwakeTool,
+  "color-picker": ColorPickerTool,
 };
 
 const sessionNames: Record<Snapshot["session"], string> = {
@@ -72,7 +76,7 @@ function PlannedBadge({ stage }: { stage: number }) {
   return <Badge tone="attention" icon="clock-regular">Planned · Stage {stage}</Badge>;
 }
 
-export function DashboardPage({ snapshot, heading, navigate, setUtility, busy }: PageProps) {
+export function DashboardPage({ snapshot, heading, navigate, setUtility, busy, platform }: PageProps) {
   const [sort, setSort] = useState<"name" | "status">("name");
   const utilities = [...snapshot.utilities].sort((a, b) => sort === "status"
     ? Number(snapshot.settings.utilities[b.id]) - Number(snapshot.settings.utilities[a.id]) || a.name.localeCompare(b.name)
@@ -82,8 +86,8 @@ export function DashboardPage({ snapshot, heading, navigate, setUtility, busy }:
     <div className="page">
       <Title heading={heading}>Dashboard</Title>
       <div className="mb-4">
-        <InfoBar title="Early build">
-          Batch Rename, Image Resizer and Text Transformations are ready. The other utilities are planned; turning one on only saves your preference.
+        <InfoBar title="Release candidate build">
+          All six utilities are ready. Each runs only when you turn it on and use it; nothing runs in the background otherwise.
         </InfoBar>
       </div>
       <div className="dash-grid">
@@ -105,7 +109,18 @@ export function DashboardPage({ snapshot, heading, navigate, setUtility, busy }:
               )}
           </Panel>
           <Panel title="Shortcuts overview">
-            <p className="panel-empty">No shortcuts to show. Global shortcuts are not available in this build.</p>
+            {snapshot.shortcuts.every((s) => s.state !== "active")
+              ? <p className="panel-empty">No active shortcuts. Turn on Command Palette or set a Color Picker shortcut.</p>
+              : (
+                <ul className="module-list">
+                  {snapshot.shortcuts.filter((s) => s.state === "active" && s.chord).map((s) => (
+                    <li key={s.action} className="module-row">
+                      <span className="name">{s.action === "command-palette" ? "Command Palette" : "Pick a color"}</span>
+                      <span className="t-caption t-secondary">{s.chord && chordLabel({ modifiers: s.chord.modifiers, key: s.chord.key }, platform)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
           </Panel>
         </div>
         <Panel title="Utilities" action={
@@ -209,7 +224,7 @@ export function DiagnosticsPage({ snapshot, heading, busy, refresh }: PageProps)
   );
 }
 
-export function UtilityPage({ snapshot, heading, busy, platform, setUtility, utility, bridge, announce }: PageProps & { utility: Utility }) {
+export function UtilityPage({ snapshot, heading, busy, platform, setUtility, utility, bridge, announce, update }: PageProps & { utility: Utility }) {
   const Tool = tools[utility.id];
   const [editing, setEditing] = useState<{ capability: Capability; opener: HTMLElement }>();
   const enabled = snapshot.settings.utilities[utility.id];
@@ -234,7 +249,7 @@ export function UtilityPage({ snapshot, heading, busy, platform, setUtility, uti
             onChange={(on) => setUtility(utility.id, on)} />
         </SettingsCard>
       </SettingsGroup>
-      {Tool && enabled && <Tool bridge={bridge} mac={platform === "mac"} announce={announce} />}
+      {Tool && enabled && <Tool bridge={bridge} mac={platform === "mac"} announce={announce} snapshot={snapshot} platform={platform} update={update} />}
       {Tool && !enabled && (
         <div className="mt-2">
           <InfoBar title={`Turn on ${utility.name} to use it`}>It runs only when you use it. Nothing runs in the background.</InfoBar>

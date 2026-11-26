@@ -18,5 +18,6 @@ Each utility record states: implementation strategy, upstream references, reused
 | Batch Rename | 2 · implemented | [BATCH_RENAME.md](BATCH_RENAME.md) |
 | Image Resizer | 2 · implemented | [IMAGE_RESIZER.md](IMAGE_RESIZER.md) |
 | Text Transformations | 2 · implemented | [TEXT_TRANSFORMATIONS.md](TEXT_TRANSFORMATIONS.md) |
-| Color Picker | 2 · portable math; 3 · UI, sampling, clipboard, history | [COLOR_PICKER.md](COLOR_PICKER.md) |
-| Command Palette, Awake | 3 | Not started |
+| Color Picker | 2 · portable math; 3 · UI, sampling, clipboard, history · implemented | [COLOR_PICKER.md](COLOR_PICKER.md) |
+| Command Palette | 3 · implemented | [COMMAND_PALETTE.md](COMMAND_PALETTE.md) |
+| Awake | 3 · implemented | [AWAKE.md](AWAKE.md) |

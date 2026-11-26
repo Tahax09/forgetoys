@@ -5,10 +5,15 @@ use crate::{
     AppState, Snapshot, DASHBOARD,
 };
 use ldu_core::{
+    awake::{AwakeError, Request as AwakeRequest, Status as AwakeStatus},
+    calc::CalcError,
+    color::{self, Color, Contrast, ContrastError, Format, ParseError},
+    palette::Hit,
     registry::UtilityId,
     rename::{self, PendingJournal, Report},
     resize,
     settings::Appearance,
+    shortcut::{Action, ShortcutError},
     text::{self, Transform},
 };
 use serde::{Deserialize, Serialize};
@@ -34,6 +39,11 @@ pub enum CommandError {
     Rename(rename::RenameError),
     Text(text::TextError),
     Resize(resize::OptionsError),
+    Shortcut(ShortcutError),
+    Awake(AwakeError),
+    Color(ParseError),
+    Contrast(ContrastError),
+    Calc(CalcError),
 }
 
 pub fn trusted_url(url: &Url) -> bool {
@@ -51,8 +61,20 @@ pub fn trusted_url(url: &Url) -> bool {
         && matches!(url.path(), "" | "/" | "/index.html")
 }
 
+/// The palette window may load only the bundled palette document.
+pub fn trusted_palette_url(url: &Url) -> bool {
+    let mut base = url.clone();
+    base.set_path("/");
+    trusted_url(&base) && url.path() == "/palette.html"
+}
+
 fn permitted(window: &WebviewWindow) -> bool {
     window.label() == DASHBOARD && window.url().is_ok_and(|url| trusted_url(&url))
+}
+
+fn palette_permitted(window: &WebviewWindow) -> bool {
+    window.label() == crate::palette::PALETTE
+        && window.url().is_ok_and(|url| trusted_palette_url(&url))
 }
 
 fn input<'a, T: Deserialize<'a>>(body: &'a InvokeBody) -> Result<T, CommandError> {
@@ -68,7 +90,25 @@ fn call<'a, T: Deserialize<'a>, R>(
     body: &'a InvokeBody,
     action: impl FnOnce(&mut AppState, T) -> Result<R, CommandError>,
 ) -> Result<R, CommandError> {
-    let trusted = permitted(window);
+    call_from(permitted(window), state, body, action)
+}
+
+/// Commands the palette window may call (and nothing else).
+fn call_palette<'a, T: Deserialize<'a>, R>(
+    window: &WebviewWindow,
+    state: &Mutex<AppState>,
+    body: &'a InvokeBody,
+    action: impl FnOnce(&mut AppState, T) -> Result<R, CommandError>,
+) -> Result<R, CommandError> {
+    call_from(palette_permitted(window), state, body, action)
+}
+
+fn call_from<'a, T: Deserialize<'a>, R>(
+    trusted: bool,
+    state: &Mutex<AppState>,
+    body: &'a InvokeBody,
+    action: impl FnOnce(&mut AppState, T) -> Result<R, CommandError>,
+) -> Result<R, CommandError> {
     let mut state = state.lock().map_err(|_| CommandError::StorageUnavailable)?;
     if !trusted {
         state.record(Event::RejectedIpc);
@@ -179,6 +219,7 @@ pub fn dashboard_snapshot(
 #[tauri::command]
 pub fn set_utility_enabled(
     window: WebviewWindow,
+    app: tauri::AppHandle,
     state: State<'_, Mutex<AppState>>,
     request: Request<'_>,
 ) -> Result<Snapshot, CommandError> {
@@ -191,6 +232,17 @@ pub fn set_utility_enabled(
             settings.utilities.insert(input.id, input.enabled);
             state.persist(settings)?;
             state.runtime.configure(input.id, input.enabled);
+            if !input.enabled {
+                match input.id {
+                    UtilityId::CommandPalette => {
+                        crate::palette::close(&app);
+                        state.palette.clear();
+                    }
+                    UtilityId::Awake => state.awake.release(),
+                    _ => {}
+                }
+            }
+            state.sync_hotkeys();
             if !input.enabled {
                 // Disabled utilities keep no selection, plan or worker.
                 for target in [DropTarget::BatchRename, DropTarget::ImageResizer] {
@@ -614,5 +666,554 @@ mod work_tests {
         let mut bad = resize;
         bad["options"]["destination"] = json!("/");
         assert!(input::<ResizeStart>(&InvokeBody::Json(bad)).is_err());
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stage 3: Command Palette, Awake, Color Picker
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetShortcut {
+    action: Action,
+    setting: ldu_core::shortcut::Setting,
+}
+
+/// Saves a shortcut preference after validation; registration status is in the snapshot.
+#[tauri::command]
+pub fn set_shortcut(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<Snapshot, CommandError> {
+    call(
+        &window,
+        &state,
+        request.body(),
+        |state, input: SetShortcut| {
+            if let ldu_core::shortcut::Setting::Custom(chord) = &input.setting {
+                let others = state.chords();
+                ldu_core::shortcut::check(chord, input.action, &others, state.os())
+                    .map_err(CommandError::Shortcut)?;
+            }
+            let mut settings = state.loaded.settings.clone();
+            settings.shortcuts.insert(input.action, input.setting);
+            state.persist(settings)?;
+            state.sync_hotkeys();
+            Ok(state.snapshot())
+        },
+    )
+}
+
+#[tauri::command]
+pub fn palette_open(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate(state, UtilityId::CommandPalette)
+    })?;
+    if crate::open_palette(&app) {
+        Ok(())
+    } else {
+        Err(CommandError::Unavailable)
+    }
+}
+
+/// The page that the dashboard should show after it loads, if any (taken once).
+#[tauri::command]
+pub fn take_route(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<Option<crate::RouteRequest>, CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        Ok(state.route_request.take())
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PaletteQuery {
+    query: String,
+    seq: u64,
+}
+
+#[derive(Serialize)]
+pub struct PaletteResults {
+    seq: u64,
+    hits: Vec<Hit>,
+}
+
+/// Searches off the main thread; a newer query cancels older ones.
+#[tauri::command]
+pub async fn palette_query(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<PaletteResults, CommandError> {
+    use std::sync::atomic::Ordering;
+    let (catalog, latest, query, seq) = call_palette(
+        &window,
+        &state,
+        request.body(),
+        |state, input: PaletteQuery| {
+            activate(state, UtilityId::CommandPalette)?;
+            if input.query.len() > 4 * ldu_core::palette::QUERY_LIMIT {
+                return Err(CommandError::InvalidInput);
+            }
+            state.palette.latest.fetch_max(input.seq, Ordering::AcqRel);
+            #[cfg(feature = "measurement")]
+            crate::measure::palette_query(input.seq);
+            Ok((
+                state.palette.catalog.clone(),
+                state.palette.latest.clone(),
+                input.query,
+                input.seq,
+            ))
+        },
+    )?;
+    let hits = tauri::async_runtime::spawn_blocking(move || {
+        ldu_core::palette::search(&query, &catalog, &|| latest.load(Ordering::Acquire) != seq)
+    })
+    .await
+    .map_err(|_| CommandError::Stale)?
+    .ok_or(CommandError::Stale)?;
+    Ok(PaletteResults { seq, hits })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PaletteRun {
+    id: String,
+    query: String,
+}
+
+/// Runs a palette entry by its host-assigned ID. Main thread.
+#[tauri::command]
+pub fn palette_run(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    enum Run {
+        App(std::path::PathBuf),
+        Route(&'static str),
+        Pick,
+        Copy(String),
+        Awake(AwakeRequest),
+    }
+    let run = call_palette(
+        &window,
+        &state,
+        request.body(),
+        |state, input: PaletteRun| {
+            activate(state, UtilityId::CommandPalette)?;
+            let id = input.id.as_str();
+            if let Some(path) = state.palette.app_path(id) {
+                return Ok(Run::App(path.clone()));
+            }
+            if let Some(route) = id.strip_prefix("open:") {
+                let route = crate::SHELL_ROUTES
+                    .iter()
+                    .find(|r| **r == route)
+                    .ok_or(CommandError::InvalidInput)?;
+                return Ok(Run::Route(route));
+            }
+            if id == "calc" {
+                if input.query.len() > ldu_core::calc::INPUT_LIMIT {
+                    return Err(CommandError::InvalidInput);
+                }
+                let value = ldu_core::calc::evaluate(&input.query).map_err(CommandError::Calc)?;
+                if !state.capability(ldu_core::registry::Capability::Clipboard) {
+                    return Err(CommandError::Unsupported);
+                }
+                return Ok(Run::Copy(ldu_core::calc::format(value)));
+            }
+            if id == "color:pick" {
+                activate(state, UtilityId::ColorPicker)?;
+                return Ok(Run::Pick);
+            }
+            let keep_display = state.loaded.settings.awake.keep_display;
+            let request = match id {
+                "awake:30" => AwakeRequest::Timed {
+                    minutes: 30,
+                    keep_display,
+                },
+                "awake:60" => AwakeRequest::Timed {
+                    minutes: 60,
+                    keep_display,
+                },
+                "awake:indefinite" => AwakeRequest::Indefinite { keep_display },
+                "awake:off" => AwakeRequest::Off,
+                _ => return Err(CommandError::InvalidInput),
+            };
+            activate(state, UtilityId::Awake)?;
+            Ok(Run::Awake(request))
+        },
+    )?;
+    crate::palette::hide(&app);
+    match run {
+        Run::App(path) => crate::native::open_app(&path)
+            .then_some(())
+            .ok_or(CommandError::Unsupported),
+        Run::Route(route) => {
+            crate::show_route(&app, route, false);
+            Ok(())
+        }
+        Run::Pick => {
+            crate::show_route(&app, "color-picker", true);
+            Ok(())
+        }
+        Run::Copy(text) => crate::native::copy_text(&text)
+            .then_some(())
+            .ok_or(CommandError::Unsupported),
+        Run::Awake(request) => {
+            let notify = awake_notifier(&app);
+            let status = state
+                .lock()
+                .map_err(|_| CommandError::StorageUnavailable)?
+                .awake
+                .apply(request, notify);
+            notify_awake(&app);
+            status.map(|_| ()).map_err(CommandError::Awake)
+        }
+    }
+}
+
+#[tauri::command]
+pub fn palette_hide(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call_palette(&window, &state, request.body(), |_, _: Empty| Ok(()))?;
+    crate::palette::hide(&app);
+    Ok(())
+}
+
+fn notify_awake(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    if let Some(window) = app.get_webview_window(DASHBOARD) {
+        let _ = window.eval("window.__lduAwake?.changed()");
+    }
+}
+
+fn awake_notifier(app: &tauri::AppHandle) -> std::sync::Arc<dyn Fn() + Send + Sync> {
+    let app = app.clone();
+    std::sync::Arc::new(move || {
+        let target = app.clone();
+        let _ = app.run_on_main_thread(move || notify_awake(&target));
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AwakeSet {
+    request: AwakeRequest,
+}
+
+#[tauri::command]
+pub fn awake_set(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<AwakeStatus, CommandError> {
+    call(&window, &state, request.body(), |state, input: AwakeSet| {
+        activate(state, UtilityId::Awake)?;
+        let status = state
+            .awake
+            .apply(input.request, awake_notifier(&app))
+            .map_err(CommandError::Awake)?;
+        // Remember the form choices; the lease itself is never restored at startup.
+        let mut settings = state.loaded.settings.clone();
+        match input.request {
+            AwakeRequest::Timed {
+                minutes,
+                keep_display,
+            } => {
+                settings.awake = ldu_core::settings::AwakePrefs {
+                    minutes,
+                    keep_display,
+                }
+            }
+            AwakeRequest::Indefinite { keep_display } => settings.awake.keep_display = keep_display,
+            AwakeRequest::Off => {}
+        }
+        let _ = state.persist(settings);
+        Ok(status)
+    })
+}
+
+#[tauri::command]
+pub fn awake_status(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<AwakeStatus, CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate(state, UtilityId::Awake)?;
+        Ok(state.awake.status())
+    })
+}
+
+#[derive(Serialize)]
+pub struct ColorInfo {
+    formats: std::collections::BTreeMap<Format, String>,
+    hex: String,
+    rgba: [u8; 4],
+    in_gamut: bool,
+    detected: Option<Format>,
+}
+
+fn color_info(color: &Color, detected: Option<Format>) -> ColorInfo {
+    ColorInfo {
+        formats: color::FORMATS
+            .iter()
+            .map(|f| (*f, color::format(color, *f)))
+            .collect(),
+        hex: color::format(
+            &Color {
+                alpha: color.alpha,
+                ..*color
+            },
+            Format::Hex,
+        ),
+        rgba: color.to_rgba8(),
+        in_gamut: color.in_gamut(),
+        detected,
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ColorInput {
+    input: String,
+}
+
+#[tauri::command]
+pub fn color_convert(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<ColorInfo, CommandError> {
+    call(
+        &window,
+        &state,
+        request.body(),
+        |state, input: ColorInput| {
+            activate(state, UtilityId::ColorPicker)?;
+            let (format, color) = color::parse(&input.input).map_err(CommandError::Color)?;
+            Ok(color_info(&color, Some(format)))
+        },
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContrastInput {
+    foreground: String,
+    background: String,
+}
+
+#[tauri::command]
+pub fn color_contrast(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<Contrast, CommandError> {
+    call(
+        &window,
+        &state,
+        request.body(),
+        |state, input: ContrastInput| {
+            activate(state, UtilityId::ColorPicker)?;
+            let (_, fg) = color::parse(&input.foreground).map_err(CommandError::Color)?;
+            let (_, bg) = color::parse(&input.background).map_err(CommandError::Color)?;
+            color::contrast(&fg, &bg).map_err(CommandError::Contrast)
+        },
+    )
+}
+
+/// Opens the system sampler; resolves with the picked color, or null when cancelled.
+#[tauri::command]
+pub async fn color_sample(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<Option<ColorInfo>, CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate(state, UtilityId::ColorPicker)?;
+        if state.capability(ldu_core::registry::Capability::ColorSampling) {
+            Ok(())
+        } else {
+            Err(CommandError::Unsupported)
+        }
+    })?;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        crate::native::sample_color(Box::new(move |sample| {
+            let _ = sender.send(sample);
+        }))
+    })
+    .map_err(|_| CommandError::Unsupported)?;
+    let sample = tauri::async_runtime::spawn_blocking(move || {
+        receiver
+            .recv_timeout(std::time::Duration::from_secs(600))
+            .ok()
+            .flatten()
+    })
+    .await
+    .map_err(|_| CommandError::Unsupported)?;
+    let Some(sample) = sample else {
+        return Ok(None);
+    };
+    let color = Color {
+        r: sample.r,
+        g: sample.g,
+        b: sample.b,
+        alpha: sample.alpha.clamp(0.0, 1.0),
+    };
+    let mut info = color_info(&color, None);
+    info.in_gamut = !sample.outside_srgb && color.in_gamut();
+    if let Ok(mut state) = state.lock() {
+        let mut settings = state.loaded.settings.clone();
+        settings.color_picker.remember(&info.hex);
+        if settings != state.loaded.settings {
+            let _ = state.persist(settings);
+        }
+    }
+    Ok(Some(info))
+}
+
+/// Copies one color notation. Only text that parses as a color is accepted.
+#[tauri::command]
+pub fn color_copy(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call(
+        &window,
+        &state,
+        request.body(),
+        |state, input: ColorInput| {
+            activate(state, UtilityId::ColorPicker)?;
+            let (_, color) = color::parse(&input.input).map_err(CommandError::Color)?;
+            if !state.capability(ldu_core::registry::Capability::Clipboard) {
+                return Err(CommandError::Unsupported);
+            }
+            if !crate::native::copy_text(input.input.trim()) {
+                return Err(CommandError::Unsupported);
+            }
+            let mut settings = state.loaded.settings.clone();
+            settings
+                .color_picker
+                .remember(&color::format(&color, Format::Hex));
+            if settings != state.loaded.settings {
+                let _ = state.persist(settings);
+            }
+            Ok(())
+        },
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct History {
+    enabled: bool,
+    /// Removes one color; with `enabled` unchanged and `remove` null, clears nothing.
+    remove: Option<String>,
+    clear: bool,
+}
+
+/// History is off by default; turning it off or clearing deletes every stored color.
+#[tauri::command]
+pub fn color_history(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<Snapshot, CommandError> {
+    call(&window, &state, request.body(), |state, input: History| {
+        activate(state, UtilityId::ColorPicker)?;
+        let mut settings = state.loaded.settings.clone();
+        let prefs = &mut settings.color_picker;
+        prefs.history_enabled = input.enabled;
+        if !input.enabled || input.clear {
+            prefs.history.clear();
+        }
+        if let Some(hex) = input.remove {
+            prefs.history.retain(|h| *h != hex);
+        }
+        state.persist(settings)?;
+        Ok(state.snapshot())
+    })
+}
+
+#[cfg(test)]
+mod stage3_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn stage3_inputs_are_strict() {
+        let ok = |v| input::<SetShortcut>(&InvokeBody::Json(v)).is_ok();
+        assert!(ok(
+            json!({"action":"command-palette","setting":{"mode":"default"}})
+        ));
+        assert!(ok(
+            json!({"action":"color-picker","setting":{"mode":"custom","chord":{"modifiers":["Meta","Shift"],"key":"C"}}})
+        ));
+        assert!(!ok(json!({"action":"shell","setting":{"mode":"off"}})));
+        assert!(!ok(
+            json!({"action":"color-picker","setting":{"mode":"custom","chord":{"modifiers":["Hyper"],"key":"C"}}})
+        ));
+        assert!(input::<PaletteRun>(&InvokeBody::Json(json!({"id":"app:1","query":""}))).is_ok());
+        assert!(input::<PaletteRun>(&InvokeBody::Json(
+            json!({"id":"app:1","query":"","path":"/bin/sh"})
+        ))
+        .is_err());
+        assert!(input::<PaletteQuery>(&InvokeBody::Json(json!({"query":"x","seq":-1}))).is_err());
+        assert!(input::<AwakeSet>(&InvokeBody::Json(
+            json!({"request":{"mode":"timed","minutes":30,"keep_display":true}})
+        ))
+        .is_ok());
+        assert!(
+            input::<AwakeSet>(&InvokeBody::Json(json!({"request":{"mode":"forever"}}))).is_err()
+        );
+        assert!(
+            input::<ColorInput>(&InvokeBody::Json(json!({"input":"#fff","clipboard":true})))
+                .is_err()
+        );
+        assert!(input::<History>(&InvokeBody::Json(
+            json!({"enabled":true,"remove":null,"clear":false})
+        ))
+        .is_ok());
+    }
+
+    #[test]
+    fn palette_document_is_the_only_palette_origin() {
+        let origin = if cfg!(target_os = "windows") {
+            "http://tauri.localhost"
+        } else {
+            "tauri://localhost"
+        };
+        assert!(trusted_palette_url(
+            &Url::parse(&format!("{origin}/palette.html")).unwrap()
+        ));
+        for url in [
+            format!("{origin}/index.html"),
+            format!("{origin}/palette.html?x=1"),
+            "https://example.org/palette.html".into(),
+            format!("{origin}/palette.html#a"),
+        ] {
+            assert!(!trusted_palette_url(&Url::parse(&url).unwrap()), "{url}");
+        }
     }
 }

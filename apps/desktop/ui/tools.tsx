@@ -2,7 +2,8 @@
 // Stage 2 utility tools. Files are chosen by a drop on the window or the native file panel; the
 // host keeps the paths and the page sees names and counts only. Nothing touches the clipboard.
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ComboBox, InfoBar, ToggleSwitch } from "./controls";
+import { Badge, ComboBox, InfoBar, ShortcutControl, ShortcutDialog, ToggleSwitch } from "./controls";
+import { settingId } from "./catalog";
 import { SettingsCard, SettingsGroup } from "./layout";
 import {
   type DesktopBridge,
@@ -16,9 +17,19 @@ import {
   type ResizeProgress,
   type SelectionSummary,
   type Transform,
+  type AwakeRequest,
+  type AwakeStatus,
+  type ColorFormat,
+  type ColorInfo,
+  type Contrast,
+  type HostChord,
+  type ShortcutAction,
+  type Snapshot,
+  capabilityStatus,
   errorCode,
   transforms,
 } from "./model";
+import type { Chord, Platform } from "./platform";
 
 interface ToolProps {
   bridge: DesktopBridge;
@@ -54,23 +65,23 @@ function NumberField({ label, value, onChange, min, max }: {
   );
 }
 
-function Toggle({ header, description, checked, onChange }: {
-  header: string; description?: string; checked: boolean; onChange: (checked: boolean) => void;
+function Toggle({ header, description, checked, onChange, target }: {
+  header: string; description?: string; checked: boolean; onChange: (checked: boolean) => void; target?: string;
 }) {
   const id = useId();
   return (
-    <SettingsCard headerId={id} header={header} description={description}>
+    <SettingsCard id={target} headerId={id} header={header} description={description}>
       <ToggleSwitch labelledBy={id} checked={checked} onChange={onChange} />
     </SettingsCard>
   );
 }
 
-function ChoiceCard<T extends string>({ header, description, value, options, onChange }: {
-  header: string; description?: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void;
+function ChoiceCard<T extends string>({ header, description, value, options, onChange, target }: {
+  header: string; description?: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; target?: string;
 }) {
   const id = useId();
   return (
-    <SettingsCard headerId={id} header={header} description={description}>
+    <SettingsCard id={target} headerId={id} header={header} description={description}>
       <ComboBox labelledBy={id} value={value} options={options} onChange={onChange} />
     </SettingsCard>
   );
@@ -467,4 +478,287 @@ export function ImageResizerTool({ bridge, mac, announce }: ToolProps) {
       )}
     </>
   );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stage 3
+
+export interface SettingsToolProps extends ToolProps {
+  snapshot: Snapshot;
+  platform: Platform;
+  /** Runs a settings change and adopts the returned snapshot. */
+  update: (work: () => Promise<Snapshot>, message?: string) => void;
+}
+
+const shortcutErrors: Record<string, string> = {
+  "shortcut:invalid": "Use at least one modifier other than Shift, plus a letter, digit, F1–F12 or Space.",
+  "shortcut:reserved": "The system or most apps already use this shortcut. Choose another.",
+  "shortcut:duplicate": "Another utility already uses this shortcut.",
+};
+
+function hostChord(chord: Chord): HostChord {
+  return { modifiers: chord.modifiers, key: chord.key === " " ? "Space" : (chord.key ?? "") };
+}
+
+function ShortcutCard({ snapshot, platform, bridge, update, action, header }: SettingsToolProps & { action: ShortcutAction; header: string }) {
+  const target = settingId(action, "shortcut");
+  const [opener, setOpener] = useState<HTMLElement>();
+  const id = useId();
+  const status = snapshot.shortcuts.find((s) => s.action === action);
+  const setting = snapshot.settings.shortcuts[action];
+  const available = capabilityStatus(snapshot, "global-shortcut").state === "available";
+  const chord = status?.chord ? { modifiers: status.chord.modifiers, key: status.chord.key } : undefined;
+  const stateText = !available ? capabilityStatus(snapshot, "global-shortcut").detail
+    : status?.state === "conflict" ? "The system refused this shortcut; another app may be using it. Choose another."
+      : status?.state === "active" ? "Works in every app while this utility is on."
+        : setting.mode === "off" ? "Turned off." : "Registered when the utility is on.";
+  return (
+    <>
+      <SettingsCard id={target} icon="keyboard-regular" headerId={id} header={header} description={stateText}>
+        {status?.state === "conflict" && <Badge tone="critical" icon="warning-filled">Conflict</Badge>}
+        <ShortcutControl chord={chord} platform={platform} labelledBy={id} onEdit={setOpener} />
+        <button type="button" className="btn" disabled={setting.mode === "off" || !status?.chord}
+          onClick={() => update(() => bridge.setShortcut(action, { mode: "off" }), "Shortcut turned off.")}>Turn off</button>
+        <button type="button" className="btn" disabled={setting.mode === "default"}
+          onClick={() => update(() => bridge.setShortcut(action, { mode: "default" }), "Default shortcut restored.")}>Default</button>
+      </SettingsCard>
+      {opener && (
+        <ShortcutDialog platform={platform} available={available} opener={opener} title={header}
+          reason={capabilityStatus(snapshot, "global-shortcut").detail} onClose={() => setOpener(undefined)}
+          onSave={async (next) => {
+            try {
+              const result = await bridge.setShortcut(action, { mode: "custom", chord: hostChord(next) });
+              update(() => Promise.resolve(result), "Shortcut saved.");
+              return undefined;
+            } catch (reason) {
+              return shortcutErrors[errorCode(reason)] ?? "The shortcut could not be saved.";
+            }
+          }} />
+      )}
+    </>
+  );
+}
+
+export function CommandPaletteTool(props: SettingsToolProps) {
+  const { bridge } = props;
+  const [problem, setProblem] = useState<string>();
+  return (
+    <>
+      <SettingsGroup header="Open">
+        <SettingsCard id={settingId("command-palette", "sources")} icon="search-regular" header="Command Palette"
+          description="Search applications, utilities and actions, or type a calculation such as 2*(3+4). Nothing is indexed in the background.">
+          <button type="button" className="btn btn-accent"
+            onClick={() => void bridge.openPalette().then(() => setProblem(undefined)).catch(() => setProblem("The palette could not open."))}>Open Command Palette</button>
+        </SettingsCard>
+        <ShortcutCard {...props} action="command-palette" header="Activation shortcut" />
+      </SettingsGroup>
+      {problem && <InfoBar tone="critical" title="Could not open" role="alert">{problem}</InfoBar>}
+      <p className="t-secondary tool-note">In the palette: type to search, ↑ and ↓ to move, Return to run, Escape to close. Calculations are copied when you press Return.</p>
+    </>
+  );
+}
+
+function remaining(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return h > 0 ? `${h} h ${m} min` : m > 0 ? `${m} min ${s} s` : `${s} s`;
+}
+
+export function AwakeTool({ snapshot, bridge, announce }: SettingsToolProps) {
+  const [status, setStatus] = useState<AwakeStatus>();
+  const [mode, setMode] = useState<"timed" | "indefinite">("timed");
+  const [minutes, setMinutes] = useState(snapshot.settings.awake.minutes || 60);
+  const [display, setDisplay] = useState(snapshot.settings.awake.keep_display);
+  const [problem, setProblem] = useState<string>();
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const adopt = useCallback((next: AwakeStatus) => {
+    setStatus(next);
+    setDeadline(next.active && next.remaining_seconds !== null ? Date.now() + next.remaining_seconds * 1000 : null);
+  }, []);
+  const refresh = useCallback(() => { void bridge.awakeStatus().then(adopt).catch(() => undefined); }, [bridge, adopt]);
+  useEffect(() => {
+    refresh();
+    Object.assign(window, { __lduAwake: { changed: refresh } });
+    return () => { Reflect.deleteProperty(window, "__lduAwake"); };
+  }, [refresh]);
+  // Count down locally only while a timed lease is active; the host owns the real expiry and
+  // tells the page when it ends.
+  useEffect(() => {
+    if (deadline === null) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [deadline]);
+
+  async function apply(request: AwakeRequest) {
+    try {
+      const next = await bridge.awakeSet(request);
+      adopt(next);
+      setProblem(undefined);
+      announce(next.active ? "Awake is on." : "Awake is off.");
+    } catch (reason) {
+      setProblem(errorCode(reason) === "awake:unavailable" ? "The system refused to keep the computer awake. Nothing is held." : "Awake could not change.");
+      refresh();
+    }
+  }
+
+  const active = status?.active ?? false;
+  return (
+    <>
+      <SettingsGroup header="Status">
+        <SettingsCard icon={active ? "drinkCoffee-regular" : "timer-regular"} header={active ? "Keeping the computer awake" : "Off"}
+          description={!active ? "The computer sleeps normally." : status?.indefinite ? `Until you turn it off.${status.keep_display ? " The display stays on." : ""}`
+            : `${remaining(Math.max(0, Math.ceil(((deadline ?? now) - now) / 1000)))} left.${status?.keep_display ? " The display stays on." : ""}`}>
+          {active && <button type="button" className="btn" onClick={() => void apply({ mode: "off" })}>Turn off</button>}
+        </SettingsCard>
+      </SettingsGroup>
+      <SettingsGroup header="Keep awake">
+        <ChoiceCard target={settingId("awake", "mode")} header="Duration" value={mode} onChange={setMode} options={[
+          { value: "timed", label: "For a set time" }, { value: "indefinite", label: "Until turned off" },
+        ]} />
+        {mode === "timed" && <NumberField label="Minutes (1 to 1,440)" value={minutes} min={1} max={1440} onChange={setMinutes} />}
+        <Toggle header="Keep the display on" description="Otherwise the display may sleep while the computer stays awake."
+          checked={display} onChange={setDisplay} />
+      </SettingsGroup>
+      <div className="tool-actions">
+        <button type="button" className="btn btn-accent"
+          onClick={() => void apply(mode === "timed" ? { mode, minutes, keep_display: display } : { mode, keep_display: display })}>
+          {active ? "Apply" : "Keep awake"}
+        </button>
+      </div>
+      {problem && <InfoBar tone="critical" title="Could not change Awake" role="alert">{problem}</InfoBar>}
+      <p className="t-secondary tool-note">Released when it expires, when you turn it off or disable Awake, and when the app quits. It never simulates input.</p>
+    </>
+  );
+}
+
+const formatNames: Record<ColorFormat, string> = { hex: "HEX", rgb: "RGB", hsl: "HSL", hsv: "HSV", cmyk: "CMYK", oklch: "OKLCH" };
+const colorErrors: Record<string, string> = {
+  "color:empty": "Enter a color.",
+  "color:too-long": "Colors are limited to 128 characters.",
+  "color:unknown-syntax": "Use HEX, rgb(), hsl(), hsv(), cmyk() or oklch().",
+  "color:wrong-arity": "Check the number of values.",
+  "color:invalid-number": "One of the values is not a number.",
+  "color:out-of-range": "A value is out of range.",
+  "contrast:translucent-background": "Contrast needs an opaque background color.",
+};
+
+export function ColorPickerTool({ snapshot, bridge, announce, update }: SettingsToolProps) {
+  const [input, setInput] = useState("#6366f1");
+  const [info, setInfo] = useState<ColorInfo>();
+  const [problem, setProblem] = useState<string>();
+  const [background, setBackground] = useState("#ffffff");
+  const [contrast, setContrast] = useState<Contrast>();
+  const [contrastProblem, setContrastProblem] = useState<string>();
+  const sampling = capabilityStatus(snapshot, "color-sampling");
+  const clipboard = capabilityStatus(snapshot, "clipboard").state === "available";
+  const history = snapshot.settings.color_picker;
+  const inputId = useId();
+  const bgId = useId();
+
+  useEffect(() => {
+    let live = true;
+    bridge.colorConvert(input).then((next) => { if (live) { setInfo(next); setProblem(undefined); } })
+      .catch((reason) => { if (live) setProblem(colorErrors[errorCode(reason)] ?? "Not a color."); });
+    return () => { live = false; };
+  }, [bridge, input]);
+
+  useEffect(() => {
+    if (!info) return;
+    let live = true;
+    bridge.colorContrast(info.hex, background).then((next) => { if (live) { setContrast(next); setContrastProblem(undefined); } })
+      .catch((reason) => { if (live) { setContrast(undefined); setContrastProblem(colorErrors[errorCode(reason)] ?? "Not a color."); } });
+    return () => { live = false; };
+  }, [bridge, info, background]);
+
+  const pick = useCallback(async () => {
+    try {
+      const sample = await bridge.colorSample();
+      if (!sample) return;
+      setInput(sample.hex);
+      announce(`Picked ${sample.hex}.`);
+      if (history.history_enabled) update(() => bridge.snapshot());
+    } catch {
+      setProblem("Sampling is not available.");
+    }
+  }, [bridge, announce, history.history_enabled, update]);
+
+  useEffect(() => {
+    Object.assign(window, { __lduColor: { pick: () => void pick() } });
+    return () => { Reflect.deleteProperty(window, "__lduColor"); };
+  }, [pick]);
+
+  async function copy(text: string) {
+    try {
+      await bridge.colorCopy(text);
+      announce(`Copied ${text}.`);
+      if (history.history_enabled) update(() => bridge.snapshot());
+    } catch {
+      setProblem("Could not copy.");
+    }
+  }
+
+  return (
+    <>
+      <SettingsGroup header="Pick or enter">
+        <SettingsCard header={<label htmlFor={inputId}>Color</label>} description="Type or paste any supported notation.">
+          {info && <span className="swatch" aria-hidden="true" data-color={info.hex} ref={(el) => { el?.style.setProperty("--swatch", info.hex); }} />}
+          <input id={inputId} className="field" data-mono value={input} spellCheck={false} autoComplete="off" onChange={(event) => setInput(event.target.value)} />
+          {sampling.state === "available" && <button type="button" className="btn" onClick={() => void pick()}>Pick from screen</button>}
+        </SettingsCard>
+      </SettingsGroup>
+      {problem && <InfoBar tone="critical" title="Check the color" role="alert">{problem}</InfoBar>}
+      {info && !info.in_gamut && <InfoBar tone="caution" title="Outside sRGB">This color is outside sRGB. Values are shown after gamut mapping and may differ slightly from the original.</InfoBar>}
+      {info && (
+        <SettingsGroup header="Formats">
+          {(Object.keys(formatNames) as ColorFormat[]).map((format) => (
+            <SettingsCard key={format} id={format === "hex" ? settingId("color-picker", "formats") : undefined} header={formatNames[format]} description={info.formats[format]}>
+              {format === "cmyk" && <span className="t-caption t-secondary">Approximation</span>}
+              <button type="button" className="btn" disabled={!clipboard} aria-label={`Copy ${formatNames[format]}`}
+                onClick={() => void copy(info.formats[format])}>Copy</button>
+            </SettingsCard>
+          ))}
+        </SettingsGroup>
+      )}
+      <SettingsGroup header="Contrast">
+        <SettingsCard id={settingId("color-picker", "contrast")} header={<label htmlFor={bgId}>Background</label>} description="WCAG 2.2 contrast of the color above on this background.">
+          <input id={bgId} className="field" data-mono value={background} spellCheck={false} autoComplete="off" onChange={(event) => setBackground(event.target.value)} />
+        </SettingsCard>
+        {contrast && (
+          <SettingsCard header={`${contrast.display.toFixed(2)} : 1`} description="Ratios are never rounded up when checked.">
+            <Badge tone={contrast.aa_normal ? "success" : "critical"} icon={contrast.aa_normal ? "checkmarkCircle-filled" : "dismissCircle-filled"}>AA text {contrast.aa_normal ? "passes" : "fails"}</Badge>
+            <Badge tone={contrast.aa_large ? "success" : "critical"} icon={contrast.aa_large ? "checkmarkCircle-filled" : "dismissCircle-filled"}>AA large {contrast.aa_large ? "passes" : "fails"}</Badge>
+            <Badge tone={contrast.aaa_normal ? "success" : "neutral"} icon={contrast.aaa_normal ? "checkmarkCircle-filled" : "subtractCircle-filled"}>AAA text {contrast.aaa_normal ? "passes" : "fails"}</Badge>
+          </SettingsCard>
+        )}
+      </SettingsGroup>
+      {contrastProblem && <InfoBar tone="critical" title="Check the background" role="alert">{contrastProblem}</InfoBar>}
+      <SettingsGroup header="History">
+        <Toggle target={settingId("color-picker", "history")} header="Remember picked and copied colors" description="Off by default. Keeps up to 20 colors on this computer; turning it off deletes them."
+          checked={history.history_enabled} onChange={(on) => update(() => bridge.colorHistory(on, null, false), on ? "History on." : "History off and cleared.")} />
+        {history.history_enabled && history.history.length > 0 && (
+          <SettingsCard header="Recent colors" description={`${history.history.length} saved`}>
+            <div className="history">
+              {history.history.map((hex) => (
+                <button key={hex} type="button" className="history-chip" aria-label={`Use ${hex}`} onClick={() => setInput(hex)}
+                  ref={(el) => { el?.style.setProperty("--swatch", hex); }}>
+                  <span className="swatch" aria-hidden="true" />{hex}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn" onClick={() => update(() => bridge.colorHistory(true, null, true), "History cleared.")}>Clear</button>
+          </SettingsCard>
+        )}
+      </SettingsGroup>
+      <SettingsGroup header="Shortcut">
+        <ShortcutCard snapshot={snapshot} platform={platformOf(snapshot)} bridge={bridge} update={update} announce={announce} mac={platformOf(snapshot) === "mac"}
+          action="color-picker" header="Pick a color" />
+      </SettingsGroup>
+    </>
+  );
+}
+
+function platformOf(snapshot: Snapshot): Platform {
+  return snapshot.session === "mac-os" ? "mac" : "linux";
 }

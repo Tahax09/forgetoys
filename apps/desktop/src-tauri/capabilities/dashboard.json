@@ -2,7 +2,9 @@
   "identifier": "dashboard",
   "description": "Local bundled dashboard settings and diagnostics",
   "local": true,
-  "windows": ["dashboard"],
+  "windows": [
+    "dashboard"
+  ],
   "permissions": [
     "allow-dashboard-snapshot",
     "allow-set-utility-enabled",
@@ -22,6 +24,16 @@
     "allow-resize-start",
     "allow-resize-status",
     "allow-resize-cancel",
+    "allow-set-shortcut",
+    "allow-palette-open",
+    "allow-take-route",
+    "allow-awake-set",
+    "allow-awake-status",
+    "allow-color-convert",
+    "allow-color-contrast",
+    "allow-color-sample",
+    "allow-color-copy",
+    "allow-color-history",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize"
   ]

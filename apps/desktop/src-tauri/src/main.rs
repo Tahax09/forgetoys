@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MIT
+mod awake_service;
+mod hotkeys;
 mod ipc;
 mod local_log;
 #[cfg(feature = "measurement")]
 mod measure;
+mod native;
 #[cfg(target_os = "macos")]
 mod native_shell;
+mod palette;
 mod platform;
 mod work;
 
@@ -37,9 +41,81 @@ struct AppState {
     menu_bar_active: bool,
     paths: Option<Paths>,
     work: work::Work,
+    hotkeys: hotkeys::Hotkeys,
+    palette: palette::Palette,
+    awake: awake_service::AwakeService,
+    route_request: Option<RouteRequest>,
 }
 
-/// Stage 2 utilities hold no background instance: work runs only on a user request.
+/// A page the dashboard should show when it next loads (from the palette or a shortcut).
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct RouteRequest {
+    route: &'static str,
+    /// Start color sampling once the Color Picker page is shown.
+    pick: bool,
+}
+
+/// Every registered utility runs on demand: no background instance, work only on request.
+fn factories() -> [(UtilityId, ldu_core::runtime::Factory); 6] {
+    [
+        (
+            UtilityId::BatchRename,
+            on_demand as ldu_core::runtime::Factory,
+        ),
+        (UtilityId::ImageResizer, on_demand),
+        (UtilityId::TextTransformations, on_demand),
+        (UtilityId::CommandPalette, on_demand),
+        (UtilityId::Awake, on_demand),
+        (UtilityId::ColorPicker, on_demand),
+    ]
+}
+
+#[cfg(test)]
+mod config_tests {
+    /// A capability file that tauri.conf.json does not list is silently ignored by Tauri, so
+    /// its window gets no commands. Keep the two in step.
+    #[test]
+    fn every_capability_file_is_registered() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let config: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join("tauri.conf.json")).unwrap())
+                .unwrap();
+        let mut listed: Vec<String> = config["app"]["security"]["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_owned())
+            .collect();
+        let mut files: Vec<String> = std::fs::read_dir(root.join("capabilities"))
+            .unwrap()
+            .flatten()
+            .map(|e| {
+                let text = std::fs::read_to_string(e.path()).unwrap();
+                serde_json::from_str::<serde_json::Value>(&text).unwrap()["identifier"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        listed.sort();
+        files.sort();
+        assert_eq!(listed, files);
+    }
+}
+
+#[cfg(test)]
+mod factory_tests {
+    #[test]
+    fn every_registered_utility_has_a_factory() {
+        let ids: std::collections::BTreeSet<_> =
+            super::factories().iter().map(|(id, _)| *id).collect();
+        let registered: std::collections::BTreeSet<_> =
+            ldu_core::registry::UTILITIES.iter().map(|u| u.id).collect();
+        assert_eq!(ids, registered);
+    }
+}
+
+/// On-demand utility instance.
 struct OnDemand;
 
 impl ldu_core::runtime::Instance for OnDemand {
@@ -65,6 +141,7 @@ pub struct Snapshot {
     arch: &'static str,
     menu_bar_active: bool,
     logging_active: bool,
+    shortcuts: Vec<hotkeys::Status>,
 }
 
 impl AppState {
@@ -83,14 +160,7 @@ impl AppState {
         });
         let session = Session::current();
         let capabilities = session.capabilities();
-        let mut runtime = Runtime::with_factories([
-            (
-                UtilityId::BatchRename,
-                on_demand as ldu_core::runtime::Factory,
-            ),
-            (UtilityId::ImageResizer, on_demand),
-            (UtilityId::TextTransformations, on_demand),
-        ]);
+        let mut runtime = Runtime::with_factories(factories());
         for status in &capabilities {
             runtime.set_capability(status.capability, status.state);
         }
@@ -107,6 +177,10 @@ impl AppState {
             menu_bar_active: false,
             paths,
             work: work::Work::default(),
+            hotkeys: hotkeys::Hotkeys::default(),
+            palette: palette::Palette::default(),
+            awake: awake_service::AwakeService::new(native::awake_backend()),
+            route_request: None,
         };
         state.record(Event::Started);
         if state.loaded.status == LoadStatus::Recovered {
@@ -130,7 +204,75 @@ impl AppState {
             arch: std::env::consts::ARCH,
             menu_bar_active: self.menu_bar_active,
             logging_active: self.log.is_some(),
+            shortcuts: self.hotkeys.status.values().cloned().collect(),
         }
+    }
+
+    fn os(&self) -> ldu_core::shortcut::Os {
+        if self.session == Session::MacOs {
+            ldu_core::shortcut::Os::MacOs
+        } else {
+            ldu_core::shortcut::Os::Linux
+        }
+    }
+
+    fn capability(&self, capability: Capability) -> bool {
+        self.capabilities
+            .iter()
+            .any(|s| s.capability == capability && s.state == CapabilityState::Available)
+    }
+
+    fn enabled(&self, id: UtilityId) -> bool {
+        self.loaded
+            .settings
+            .utilities
+            .get(&id)
+            .copied()
+            .unwrap_or(false)
+    }
+
+    /// Effective chord per shortcut action (defaults resolved for this platform).
+    fn chords(
+        &self,
+    ) -> Vec<(
+        ldu_core::shortcut::Action,
+        Option<ldu_core::shortcut::Chord>,
+    )> {
+        ldu_core::shortcut::ACTIONS
+            .iter()
+            .map(|action| {
+                let setting = self
+                    .loaded
+                    .settings
+                    .shortcuts
+                    .get(action)
+                    .cloned()
+                    .unwrap_or_default();
+                (
+                    *action,
+                    ldu_core::shortcut::effective(&setting, *action, self.os()),
+                )
+            })
+            .collect()
+    }
+
+    /// Registers shortcuts for enabled utilities only. Main thread.
+    fn sync_hotkeys(&mut self) {
+        use ldu_core::shortcut::Action;
+        let wanted: Vec<hotkeys::Wanted> = self
+            .chords()
+            .into_iter()
+            .map(|(action, chord)| hotkeys::Wanted {
+                action,
+                chord,
+                enabled: self.enabled(match action {
+                    Action::CommandPalette => UtilityId::CommandPalette,
+                    Action::ColorPicker => UtilityId::ColorPicker,
+                }),
+            })
+            .collect();
+        let supported = self.capability(Capability::GlobalShortcut);
+        self.hotkeys.sync(&wanted, supported);
     }
 
     /// Batch Rename recovery journal in the private state directory.
@@ -266,6 +408,54 @@ pub fn receive_files(
     true
 }
 
+/// Opens the Command Palette (shortcut, dashboard button or menu). Main thread.
+pub fn open_palette(app: &AppHandle) -> bool {
+    let state = app.state::<Mutex<AppState>>();
+    let Ok(mut state) = state.lock() else {
+        return false;
+    };
+    if state.runtime.activate(UtilityId::CommandPalette).is_err() {
+        return false;
+    }
+    let awake = state.runtime.activate(UtilityId::Awake).is_ok();
+    let sampling =
+        state.enabled(UtilityId::ColorPicker) && state.capability(Capability::ColorSampling);
+    state.palette.refresh(awake, sampling);
+    drop(state);
+    palette::show(app).is_ok()
+}
+
+/// Shows a dashboard page, creating the dashboard if needed. Main thread.
+pub fn show_route(app: &AppHandle, route: &'static str, pick: bool) {
+    let existing = app.get_webview_window(DASHBOARD).is_some();
+    if let Ok(mut state) = app.state::<Mutex<AppState>>().lock() {
+        state.route_request = Some(RouteRequest { route, pick });
+    }
+    let _ = dashboard(app);
+    if existing {
+        if let Some(window) = app.get_webview_window(DASHBOARD) {
+            // The page takes the request through `take_route`; this only prompts it.
+            let _ = window.eval("window.__lduRoute?.()");
+        }
+    }
+}
+
+/// Global shortcut pressed. Main thread.
+fn on_hotkey(app: &AppHandle, id: u32) {
+    let action = app
+        .state::<Mutex<AppState>>()
+        .lock()
+        .ok()
+        .and_then(|state| state.hotkeys.action_for(id));
+    match action {
+        Some(ldu_core::shortcut::Action::CommandPalette) => {
+            let _ = open_palette(app);
+        }
+        Some(ldu_core::shortcut::Action::ColorPicker) => show_route(app, "color-picker", true),
+        None => {}
+    }
+}
+
 /// Opens the native file panel. Returns false where no panel is available (Linux uses drops).
 pub fn choose_files(window: &tauri::WebviewWindow, target: work::DropTarget) -> bool {
     #[cfg(target_os = "macos")]
@@ -375,7 +565,20 @@ fn main() {
             ipc::rename_recover,
             ipc::resize_start,
             ipc::resize_status,
-            ipc::resize_cancel
+            ipc::resize_cancel,
+            ipc::set_shortcut,
+            ipc::palette_open,
+            ipc::take_route,
+            ipc::awake_set,
+            ipc::awake_status,
+            ipc::color_convert,
+            ipc::color_contrast,
+            ipc::color_sample,
+            ipc::color_copy,
+            ipc::color_history,
+            ipc::palette_query,
+            ipc::palette_run,
+            ipc::palette_hide
         ])
         .setup(|app| {
             let paths = app.path().home_dir().ok().map(|home| Paths::resolve(&home));
@@ -383,6 +586,16 @@ fn main() {
             let paths = measure::paths().or(paths);
             let mut state = AppState::start(paths);
             state.update_menu_bar(app.handle());
+            let hotkey_app = app.handle().clone();
+            global_hotkey::GlobalHotKeyEvent::set_event_handler(Some(
+                move |event: global_hotkey::GlobalHotKeyEvent| {
+                    if event.state == global_hotkey::HotKeyState::Pressed {
+                        let app = hotkey_app.clone();
+                        let _ = hotkey_app.run_on_main_thread(move || on_hotkey(&app, event.id));
+                    }
+                },
+            ));
+            state.sync_hotkeys();
             app.manage(Mutex::new(state));
             app.set_menu(app_menu(app.handle())?)?;
             #[cfg(feature = "measurement")]
@@ -418,6 +631,9 @@ fn main() {
         RunEvent::Exit => {
             if let Ok(mut state) = app.state::<Mutex<AppState>>().lock() {
                 state.work.shutdown();
+                state.awake.release();
+                state.hotkeys.shutdown();
+                state.palette.clear();
                 state.runtime.shutdown();
             }
         }

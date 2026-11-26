@@ -95,13 +95,58 @@ impl Session {
     pub fn capabilities(self) -> Vec<CapabilityStatus> {
         use C::*;
         use S::*;
-        let color = match self {
-            Self::MacOs => (PermissionRequired, "The AppKit picker requires an explicit user selection. Sampling is planned for Stage 3."),
-            Self::Wayland => (TemporarilyUnavailable, "A working compositor PickColor route and explicit consent must be verified."),
-            Self::X11 => (TemporarilyUnavailable, "An explicit X11 sample is planned for Stage 3."),
-            Self::Unknown => (Unsupported, "No positively identified sampling session."),
+        // Linux rows describe published desktop interfaces that have not run on a Linux
+        // desktop yet; each says so. Unknown sessions fail closed.
+        let mac = self == Self::MacOs;
+        let linux = matches!(self, Self::X11 | Self::Wayland);
+        let pick = |m: (S, &'static str), x: (S, &'static str), w: (S, &'static str)| match self {
+            Self::MacOs => m,
+            Self::X11 => x,
+            Self::Wayland => w,
+            Self::Unknown => (Unsupported, "No positively identified desktop session."),
         };
-        let menu = if self == Self::MacOs {
+        let color = pick(
+            (Available, "System color sampler with its own magnifier. Starts only when you ask."),
+            (Unsupported, "Direct X11 sampling is not implemented. Enter colors manually."),
+            (Available, "XDG Desktop Portal PickColor; the desktop asks for consent. Not yet verified on a Linux desktop."),
+        );
+        let magnifier = pick(
+            (Available, "Provided by the system color sampler."),
+            (Unsupported, "No sampler on this session."),
+            (
+                Unsupported,
+                "Any magnifier is drawn by the desktop's picker.",
+            ),
+        );
+        let shortcut = pick(
+            (Available, "System hot keys; no permission needed. Other apps' shortcuts cannot be detected."),
+            (Available, "X11 key grab. Not yet verified on a Linux desktop."),
+            (Unsupported, "Wayland needs the GlobalShortcuts portal, which is not supported yet. Use the dashboard instead."),
+        );
+        let apps = pick(
+            (Available, "Applications folders, launched with Launch Services. Listed when the palette opens; nothing is indexed in the background."),
+            (Available, "Desktop entries from XDG data folders, launched with GIO. Not yet verified on a Linux desktop."),
+            (Available, "Desktop entries from XDG data folders, launched with GIO. Not yet verified on a Linux desktop."),
+        );
+        let inhibit = pick(
+            (Available, "IOKit power assertion, released when Awake stops, expires or the app quits."),
+            (Available, "XDG Desktop Portal Inhibit, checked when Awake starts. Not yet verified on a Linux desktop."),
+            (Available, "XDG Desktop Portal Inhibit, checked when Awake starts. Not yet verified on a Linux desktop."),
+        );
+        let clipboard = if mac {
+            (
+                Available,
+                "Explicit copy only. Nothing is read from or monitored on the clipboard.",
+            )
+        } else if linux {
+            (
+                Available,
+                "Explicit copy through GTK only. Not yet verified on a Linux desktop.",
+            )
+        } else {
+            (Unsupported, "No positively identified desktop session.")
+        };
+        let menu = if mac {
             (Available, "An optional macOS menu bar item is available.")
         } else {
             (
@@ -110,47 +155,23 @@ impl Session {
             )
         };
         [
-            (
-                AppCatalog,
-                Unsupported,
-                "Application discovery is planned for Stage 3.",
-            ),
-            (
-                SelectedFiles,
-                Available,
-                SELECTED_FILES,
-            ),
-            (
-                Clipboard,
-                Unsupported,
-                "Utility clipboard operations are not implemented.",
-            ),
-            (
-                IdleInhibit,
-                Unsupported,
-                "Power assertion and portal leases are not implemented.",
-            ),
+            (AppCatalog, apps.0, apps.1),
+            (SelectedFiles, Available, SELECTED_FILES),
+            (Clipboard, clipboard.0, clipboard.1),
+            (IdleInhibit, inhibit.0, inhibit.1),
             (
                 ManualColorEntry,
                 Available,
-                "Portable color conversion and contrast math is implemented. The Color Picker entry form is planned for Stage 3.",
+                "Type or paste a color in any supported notation.",
             ),
             (ColorSampling, color.0, color.1),
-            (
-                Magnification,
-                Unsupported,
-                "Independent optional capability. No backend enabled.",
-            ),
+            (Magnification, magnifier.0, magnifier.1),
             (
                 Overlay,
                 Unsupported,
-                "Independent optional capability. No backend enabled.",
+                "Not used. Sampling and magnification come from the system picker.",
             ),
-            (
-                GlobalShortcut,
-                Unsupported,
-                "Independent optional capability. No backend enabled.",
-            ),
+            (GlobalShortcut, shortcut.0, shortcut.1),
             (MenuBar, menu.0, menu.1),
         ]
         .map(|(capability, state, detail)| CapabilityStatus {

@@ -121,12 +121,23 @@ const pageEntries: SearchEntry[] = [
   { route: "diagnostics", header: "Diagnostics", subtitle: "Host, session and capabilities", icon: "pulse-regular" },
 ];
 
+/** Settings that ready utilities render with matching element IDs (search targets). */
+const readyTargets: Record<UtilityId, string[]> = {
+  "command-palette": ["shortcut", "sources"],
+  "batch-rename": [],
+  "image-resizer": [],
+  "text-transformations": [],
+  awake: ["mode"],
+  "color-picker": ["shortcut", "formats", "contrast", "history"],
+};
+
 export function searchIndex(names: Record<UtilityId, string>): SearchEntry[] {
   const entries = [...pageEntries];
   for (const id of Object.keys(plannedGroups) as UtilityId[]) {
     entries.push({ route: id, header: names[id], subtitle: "Utility", icon: utilityIcons[id] });
     for (const group of plannedGroups[id]) {
       for (const setting of group.settings) {
+        if (!readyTargets[id].includes(setting.key)) continue;
         entries.push({ route: id, target: settingId(id, setting.key), header: setting.header, subtitle: names[id], icon: setting.icon });
       }
     }

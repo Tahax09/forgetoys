@@ -271,3 +271,8 @@
 :root[data-shell="native"] .content { overflow: visible; }
 :root[data-shell="native"] .page { padding-top: var(--size-120); }
 :root[data-shell="native"] h1.page-header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; }
+
+:root[data-platform="macos"] .palette-search { border: 0; border-radius: var(--size-100); background: var(--field); }
+:root[data-platform="macos"] .palette-option { border-radius: var(--size-60); }
+/* Selection keeps text colors (white on the system accent is under 4.5:1 for small text). */
+:root[data-platform="macos"] .palette-option[aria-selected="true"] { background: var(--subtle-hover); box-shadow: inset var(--size-30) 0 0 var(--accent); }

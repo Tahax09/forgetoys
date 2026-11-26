@@ -74,3 +74,15 @@ Release build of `ldu-core` tests, Apple M3 Pro, macOS 27.2.1, native hardware, 
 | Resize twenty 12-MP JPEGs to a 1,600 px long edge, ≤ 10 s and ≤ 256 MiB incremental peak | 2.32 s; whole test process peak footprint 128 MB, including encoding the twenty fixtures | Met |
 
 Not yet measured: reference 8 GiB VM or Linux hosts, x86-64, and per-item cancellation latency (cancellation is checked between decode, resize and encode stages).
+
+## Stage 3 · 26 November 2026
+
+Release measurement build, Apple M3 Pro, macOS 27.2.1, native hardware, load average 6–10 (other workloads present). `scripts/measure-macos-palette.py --runs 3 --cycles 10`.
+
+| Budget | Result | Status |
+| --- | --- | --- |
+| First palette open, including WebView construction, p95 ≤ 400 ms | 211–222 ms (3 cold opens; includes listing applications) | Met |
+| Warm palette show p95 ≤ 100 ms | median 22.8 ms, p95 28.9 ms, max 32.2 ms (n = 27) | Met |
+| Built-in query latency < 50 ms (2,000 entries) | 1.54 ms per query (release, core benchmark) | Met |
+
+Palette memory and five-minute idle CPU with the palette enabled, Linux and Intel hardware are not yet measured.

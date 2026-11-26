@@ -8,7 +8,9 @@ import { fixture, fixtureBridge } from "./fixture.ts";
 
 test("unreported capabilities fail closed", () => {
   assert.equal(capabilityStatus(fixture(), "overlay").state, "unsupported");
-  assert.equal(capabilityStatus(fixture(), "color-sampling").state, "permission-required");
+  assert.equal(capabilityStatus(fixture(), "magnification").state, "unsupported");
+  // Reported states are used as given.
+  assert.equal(capabilityStatus(fixture({ session: "wayland" }), "global-shortcut").state, "unsupported");
 });
 
 test("preference count reflects enabled and disabled utility preferences", async () => {
@@ -52,4 +54,11 @@ test("search covers every utility and planned setting", () => {
   }
   assert.deepEqual(search(index, "color hist").map((entry) => entry.target), ["setting-color-picker-history"]);
   assert.deepEqual(search(index, "   "), []);
+});
+
+test("host chord conversion uses the host key names", async () => {
+  const bridge = fixtureBridge({ tools: true });
+  await assert.rejects(bridge.setShortcut("command-palette", { mode: "custom", chord: { modifiers: ["Meta"], key: "Space" } }));
+  const saved = await bridge.setShortcut("color-picker", { mode: "custom", chord: { modifiers: ["Control", "Alt"], key: "K" } });
+  assert.deepEqual(saved.settings.shortcuts["color-picker"], { mode: "custom", chord: { modifiers: ["Control", "Alt"], key: "K" } });
 });

@@ -302,36 +302,48 @@ export function Dialog({
  * capability; while it is unavailable the dialog says so and Save stays disabled.
  */
 export function ShortcutDialog({
-  platform, available, reason, onClose, opener,
+  platform, available, reason, onClose, opener, onSave, title = "Activation shortcut",
 }: {
   platform: Platform;
   available: boolean;
   reason: string;
   onClose: () => void;
   opener?: HTMLElement;
+  /** Saves the chord; resolves to an error message, or undefined on success. */
+  onSave?: (chord: Chord) => Promise<string | undefined>;
+  title?: string;
 }) {
   const [chord, setChord] = useState<Chord>({ modifiers: [] });
+  const [error, setError] = useState<string>();
   const keys = chordKeys(chord, platform);
   const valid = validChord(chord);
+  const canSave = available && valid && !!onSave;
+  async function save() {
+    if (!onSave || !canSave) return;
+    const problem = await onSave(chord);
+    if (problem) setError(problem);
+    else onClose();
+  }
 
   function capture(event: ReactKeyboardEvent) {
     if (event.key === "Tab" || event.key === "Escape") return;
     event.preventDefault();
     event.stopPropagation();
     setChord(chordFromEvent(event.nativeEvent));
+    setError(undefined);
   }
 
   return (
-    <Dialog title="Activation shortcut" onClose={onClose} opener={opener} footer={platform === "mac"
+    <Dialog title={title} onClose={onClose} opener={opener} footer={platform === "mac"
       // Apple HIG: secondary action leading, Cancel then the default button trailing.
       ? <>
         <button type="button" className="btn" data-leading="true" onClick={() => setChord({ modifiers: [] })}>Reset</button>
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn btn-accent" disabled={!available || !valid}>Save</button>
+        <button type="button" className="btn btn-accent" disabled={!canSave} onClick={() => void save()}>Save</button>
       </>
       // Fluent ContentDialog: primary first.
       : <>
-        <button type="button" className="btn btn-accent" disabled={!available || !valid}>Save</button>
+        <button type="button" className="btn btn-accent" disabled={!canSave} onClick={() => void save()}>Save</button>
         <button type="button" className="btn" onClick={() => setChord({ modifiers: [] })}>Reset</button>
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
       </>}>
@@ -343,6 +355,7 @@ export function ShortcutDialog({
       </button>
       <p id="shortcut-preview-state" className="sr-only" aria-live="polite">{keys.length > 0 ? chordLabel(chord, platform) : "No keys pressed"}</p>
       {keys.length > 0 && !valid && <InfoBar tone="caution" title="Invalid shortcut">Use at least one modifier other than Shift, plus another key.</InfoBar>}
+      {error && <div className="mt-3"><InfoBar tone="critical" title="Shortcut not saved" role="alert">{error}</InfoBar></div>}
       {!available && <div className="mt-3"><InfoBar tone="neutral" title="Shortcuts are unavailable">{reason}</InfoBar></div>}
     </Dialog>
   );

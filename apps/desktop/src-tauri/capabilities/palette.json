@@ -1,0 +1,13 @@
+{
+  "identifier": "palette",
+  "description": "Command Palette window: search, run and hide only",
+  "local": true,
+  "windows": [
+    "palette"
+  ],
+  "permissions": [
+    "allow-palette-query",
+    "allow-palette-run",
+    "allow-palette-hide"
+  ]
+}

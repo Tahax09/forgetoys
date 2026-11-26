@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { CapabilityStatus, DesktopBridge, FileTarget, RenameRow, ResizeProgress, SelectionSummary, Snapshot, Utility } from "../ui/model.ts";
+import type { AwakeStatus, CapabilityStatus, DesktopBridge, PaletteBridge, PaletteHit, FileTarget, RenameRow, ResizeProgress, SelectionSummary, Snapshot, Utility } from "../ui/model.ts";
 
 const utilities: Utility[] = [
   { id: "command-palette", name: "Command Palette", description: "Find applications and run built-in actions.", required: ["app-catalog"], optional: ["global-shortcut"], implementation_stage: 3 },
@@ -25,13 +25,25 @@ const sampleNames = ["IMG_0001.JPG", "IMG_0002.JPG", "holiday notes.txt", "Repor
 export function fixture(options: FixtureOptions = {}): Snapshot {
   const session = options.session ?? "mac-os";
   const capabilities: CapabilityStatus[] = [
-    { capability: "manual-color-entry", state: "available", detail: "Portable color conversion and contrast math is implemented. The Color Picker entry form is planned for Stage 3." },
+    { capability: "manual-color-entry", state: "available", detail: "Type or paste a color in any supported notation." },
     { capability: "selected-files", state: "available", detail: session === "mac-os" ? "Drop files on the window or choose them with the file panel." : "Drop files on the window. A native file panel is not available yet on this platform." },
-    { capability: "color-sampling", state: "permission-required", detail: "AppKit sampling needs a user gesture. Not requested in Stage 1." },
+    session === "mac-os"
+      ? { capability: "color-sampling", state: "available", detail: "System color sampler with its own magnifier. Starts only when you ask." }
+      : { capability: "color-sampling", state: "available", detail: "XDG Desktop Portal PickColor; the desktop asks for consent. Not yet verified on a Linux desktop." },
+    session === "mac-os"
+      ? { capability: "global-shortcut", state: "available", detail: "System hot keys; no permission needed. Other apps' shortcuts cannot be detected." }
+      : { capability: "global-shortcut", state: "unsupported", detail: "Wayland needs the GlobalShortcuts portal, which is not supported yet. Use the dashboard instead." },
+    { capability: "app-catalog", state: "available", detail: "Applications folders, launched with Launch Services. Listed when the palette opens; nothing is indexed in the background." },
     session === "mac-os"
       ? { capability: "menu-bar", state: "available", detail: "An optional macOS menu bar item is available." }
       : { capability: "menu-bar", state: "unsupported", detail: "Use the desktop launcher to open the dashboard." },
   ];
+  if (!options.allStates) {
+    capabilities.push(
+      { capability: "clipboard", state: "available", detail: "Explicit copy only. Nothing is read from or monitored on the clipboard." },
+      { capability: "idle-inhibit", state: "available", detail: "IOKit power assertion, released when Awake stops, expires or the app quits." },
+    );
+  }
   if (options.allStates) {
     capabilities.push(
       { capability: "clipboard", state: "denied", detail: "The desktop denied access." },
@@ -40,10 +52,13 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
   }
   return {
     settings: {
-      version: 1,
+      version: 2,
       appearance: "system",
       menu_bar: false,
-      utilities: { "command-palette": false, "batch-rename": !!options.tools, "image-resizer": !!options.tools, "text-transformations": !!options.tools, awake: false, "color-picker": false },
+      shortcuts: { "command-palette": { mode: "default" }, "color-picker": { mode: "default" } },
+      awake: { minutes: 60, keep_display: false },
+      color_picker: { history_enabled: false, history: [] },
+      utilities: { "command-palette": !!options.tools, "batch-rename": !!options.tools, "image-resizer": !!options.tools, "text-transformations": !!options.tools, awake: !!options.tools, "color-picker": !!options.tools },
     },
     storage: options.readOnly ? "read-only-future-version" : "default",
     settings_writable: !options.readOnly,
@@ -57,6 +72,11 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
     version: "0.1.0",
     menu_bar_active: false,
     logging_active: true,
+    shortcuts: [
+      { action: "command-palette", chord: session === "mac-os" ? { modifiers: ["Meta", "Shift"], key: "Space" } : { modifiers: ["Alt"], key: "Space" },
+        state: session !== "mac-os" ? "unsupported" : options.tools ? "active" : "inactive" },
+      { action: "color-picker", chord: null, state: session === "mac-os" ? "inactive" : "unsupported" },
+    ],
     utilities,
     capabilities,
   };
@@ -77,6 +97,7 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
     "image-resizer": { count: options.tools ? 2 : 0, skipped: 0, names: options.tools ? sampleNames.slice(0, 2) : [] },
   };
   let progress: ResizeProgress | null = null;
+  let awake: AwakeStatus = { active: false, indefinite: false, keep_display: false, remaining_seconds: null };
   const upper = (text: string) => text.toUpperCase();
   const fake: Record<string, (text: string) => string> = {
     uppercase: upper,
@@ -119,6 +140,47 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
     },
     resizeStatus: () => Promise.resolve(progress && structuredClone(progress)),
     resizeCancel: () => Promise.resolve(),
+    setShortcut: (action, setting) => {
+      if (setting.mode === "custom" && setting.chord.modifiers.length === 1 && setting.chord.modifiers[0] === "Meta" && setting.chord.key === "Space") {
+        return Promise.reject({ shortcut: "reserved" });
+      }
+      return write(() => {
+        state.settings.shortcuts[action] = setting;
+        const status = state.shortcuts.find((s) => s.action === action);
+        if (status) {
+          status.chord = setting.mode === "custom" ? setting.chord : setting.mode === "off" ? null : status.chord;
+          status.state = setting.mode === "off" ? "inactive" : "active";
+        }
+      });
+    },
+    openPalette: () => Promise.resolve(),
+    takeRoute: () => Promise.resolve(null),
+    awakeSet: (request) => {
+      awake = request.mode === "off" ? { active: false, indefinite: false, keep_display: false, remaining_seconds: null }
+        : { active: true, indefinite: request.mode === "indefinite", keep_display: request.keep_display, remaining_seconds: request.mode === "timed" ? request.minutes * 60 : null };
+      return Promise.resolve({ ...awake });
+    },
+    awakeStatus: () => Promise.resolve({ ...awake }),
+    colorConvert: (input) => {
+      const match = /^#?([0-9a-f]{6})$/i.exec(input.trim());
+      if (!match) return Promise.reject({ color: "unknown-syntax" });
+      const hex = `#${match[1].toLowerCase()}`;
+      const [r, g, b] = [0, 2, 4].map((i) => Number.parseInt(match[1].slice(i, i + 2), 16));
+      return Promise.resolve({
+        formats: { hex, rgb: `rgb(${r}, ${g}, ${b})`, hsl: "hsl(239, 84%, 67%)", hsv: "hsv(239, 59%, 95%)", cmyk: "cmyk(58%, 57%, 0%, 5%)", oklch: "oklch(0.58547 0.20387 277.117)" },
+        hex, rgba: [r, g, b, 255], in_gamut: true, detected: "hex",
+      });
+    },
+    colorContrast: (_, background) => background.trim() === "#ffffff"
+      ? Promise.resolve({ ratio: 4.47, display: 4.47, aa_normal: false, aa_large: true, aaa_normal: false, aaa_large: false, non_text: true })
+      : Promise.reject({ color: "unknown-syntax" }),
+    colorSample: () => Promise.resolve(null),
+    colorCopy: () => Promise.resolve(),
+    colorHistory: (enabled, _remove, clear) => write(() => {
+      state.settings.color_picker.history_enabled = enabled;
+      if (!enabled || clear) state.settings.color_picker.history = [];
+      else if (state.settings.color_picker.history.length === 0) state.settings.color_picker.history = ["#6366f1", "#14b8a6"];
+    }),
     setUtility: (id, enabled) => write(() => { state.settings.utilities[id] = enabled; }),
     setAppearance: (appearance) => write(() => { state.settings.appearance = appearance; }),
     setMenuBar: (enabled) => write(() => { state.settings.menu_bar = enabled; state.menu_bar_active = enabled; }),
@@ -126,5 +188,30 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
       routes.push(route);
       return state.presentation.native_chrome ? snapshot() : Promise.reject("unsupported");
     },
+  };
+}
+
+/** Palette window bridge: a tiny catalog with deterministic results and a calculator. */
+export function fixturePaletteBridge(): PaletteBridge {
+  const entries: PaletteHit["entry"][] = [
+    { id: "open:batch-rename", title: "Batch Rename", subtitle: "Utility", kind: "action" },
+    { id: "awake:60", title: "Keep awake for 1 hour", subtitle: "Awake", kind: "action" },
+    { id: "app:0", title: "Safari", subtitle: "Application", kind: "application" },
+    { id: "app:1", title: "System Settings", subtitle: "Application", kind: "application" },
+    { id: "app:2", title: "TextEdit", subtitle: "Application", kind: "application" },
+  ];
+  const runs: string[] = [];
+  Object.assign(globalThis, { __fixturePaletteRuns: runs });
+  return {
+    query: (query, seq) => {
+      const q = query.trim().toLowerCase();
+      const hits: PaletteHit[] = /^[\d\s+\-*/().]+$/.test(q) && /[+\-*/]/.test(q)
+        ? [{ entry: { id: "calc", title: "", subtitle: "Calculator · Press Return to copy", kind: "calculator" }, score: 2000 }]
+        : entries.filter((e) => !q ? e.kind === "action" : e.title.toLowerCase().includes(q)).map((entry) => ({ entry, score: 1 }));
+      if (hits[0]?.entry.kind === "calculator") hits[0].entry.title = q === "2+2*3" ? "8" : "?";
+      return Promise.resolve({ seq, hits });
+    },
+    run: (id) => { runs.push(id); return Promise.resolve(); },
+    hide: () => { runs.push("hide"); return Promise.resolve(); },
   };
 }

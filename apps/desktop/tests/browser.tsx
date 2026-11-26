@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-// Browser harness for Playwright. Query: route, session, readonly, states, failing, native, tools.
+// Browser harness for Playwright. Query: route, session, readonly, states, failing, native, tools, palette.
 import { createRoot } from "react-dom/client";
 import type { Route } from "../ui/catalog";
 import { Dashboard } from "../ui/dashboard";
 import type { Snapshot } from "../ui/model";
-import { fixtureBridge } from "./fixture";
+import { fixtureBridge, fixturePaletteBridge } from "./fixture";
+import { Palette } from "../ui/palette";
 import { detectPlatform, presentationFor } from "../ui/platform";
 import "../ui/style.css";
 import "../ui/presentation-macos.css";
@@ -14,7 +15,7 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Missing browser test root");
 document.documentElement.dataset.appearance = "system";
 document.documentElement.dataset.platform = presentationFor(detectPlatform(query.get("session") ?? "mac-os"));
-createRoot(root).render(
+createRoot(root).render(query.has("palette") ? <Palette bridge={fixturePaletteBridge()} /> : (
   <Dashboard initialRoute={(query.get("route") ?? "dashboard") as Route} bridge={fixtureBridge({
     session: (query.get("session") ?? "mac-os") as Snapshot["session"],
     readOnly: query.has("readonly"),
@@ -22,5 +23,5 @@ createRoot(root).render(
     failing: query.has("failing"),
     nativeChrome: query.has("native"),
     tools: query.has("tools"),
-  })} />,
+  })} />),
 );

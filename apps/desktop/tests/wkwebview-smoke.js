@@ -60,9 +60,9 @@
   await waitFor(() => heading("Color Picker"), "heading focus after navigation");
   const text = document.querySelector("main").textContent;
   assert(text.includes("Manual color entry") && text.includes("Available"), "manual fallback is visible");
-  const sampling = { "mac-os": "Permission required", x11: "Temporarily unavailable", wayland: "Temporarily unavailable" }[snapshot.session] ?? "Unsupported";
+  const sampling = { "mac-os": "Available", x11: "Unsupported", wayland: "Available" }[snapshot.session] ?? "Unsupported";
   assert(text.includes(sampling), "native sampling state is visible");
-  assert(text.includes("Not implemented yet"), "unimplemented state is visible");
+  assert(text.includes("Turn on Color Picker to use it"), "disabled tool explains how to use it");
   assert(text.includes("Color math ready"), "portable color math state is visible");
 
   mainSwitch().click();
@@ -126,6 +126,43 @@
   for (const id of ["text-transformations", "batch-rename", "image-resizer"]) {
     await invoke("set_utility_enabled", { id, enabled: false });
   }
+
+  // Stage 3 through real IPC.
+  assert(await rejected(invoke("palette_query", { query: "a", seq: 1 })), "palette commands are not granted to the dashboard (ACL)");
+  assert(await fails(invoke("awake_set", { request: { mode: "indefinite", keep_display: false } }), "unavailable"), "disabled Awake holds nothing");
+  await invoke("set_utility_enabled", { id: "command-palette", enabled: true });
+  let shortcuts = (await invoke("dashboard_snapshot")).shortcuts;
+  const paletteShortcut = shortcuts.find((s) => s.action === "command-palette");
+  if (mac) assert(paletteShortcut.state === "active", `palette shortcut registered: ${JSON.stringify(paletteShortcut)}`);
+  assert(await fails(invoke("set_shortcut", { action: "command-palette", setting: { mode: "custom", chord: { modifiers: ["Meta"], key: "Space" } } }), { shortcut: "reserved" }), "reserved chord refused");
+  await invoke("set_shortcut", { action: "command-palette", setting: { mode: "custom", chord: { modifiers: ["Control", "Alt", "Shift"], key: "F12" } } });
+  shortcuts = (await invoke("dashboard_snapshot")).shortcuts;
+  if (mac) assert(shortcuts.find((s) => s.action === "command-palette").state === "active", "custom shortcut registered");
+  await invoke("palette_open", {});
+  await invoke("set_shortcut", { action: "command-palette", setting: { mode: "default" } });
+  await invoke("set_utility_enabled", { id: "command-palette", enabled: false });
+  shortcuts = (await invoke("dashboard_snapshot")).shortcuts;
+  assert(shortcuts.every((s) => s.state !== "active"), "disabling unregisters shortcuts");
+
+  await invoke("set_utility_enabled", { id: "color-picker", enabled: true });
+  const converted = await invoke("color_convert", { input: "oklch(0.62796 0.25768 29.234)" });
+  assert(converted.hex === "#ff0000" && converted.formats.cmyk === "cmyk(0%, 100%, 100%, 0%)", "color engine through IPC");
+  assert((await invoke("color_contrast", { foreground: "#767676", background: "#ffffff" })).aa_normal, "contrast through IPC");
+  assert(await fails(invoke("color_copy", { input: "rm -rf /" }), { color: "unknown-syntax" }), "only colors can be copied");
+  await invoke("color_copy", { input: "#336699" });
+  await invoke("color_history", { enabled: true, remove: null, clear: false });
+  await invoke("color_copy", { input: "rgb(1, 2, 3)" });
+  assert((await invoke("dashboard_snapshot")).settings.color_picker.history[0] === "#010203", "history remembers when on");
+  await invoke("color_history", { enabled: false, remove: null, clear: false });
+  assert((await invoke("dashboard_snapshot")).settings.color_picker.history.length === 0, "turning history off clears it");
+
+  // Awake stays on until the host exits, so the driver can see the assertion and its release.
+  await invoke("set_utility_enabled", { id: "awake", enabled: true });
+  const timed = await invoke("awake_set", { request: { mode: "timed", minutes: 5, keep_display: false } });
+  assert(timed.active && timed.remaining_seconds === 300, "timed Awake");
+  assert(await fails(invoke("awake_set", { request: { mode: "timed", minutes: 0, keep_display: false } }), { awake: "invalid-duration" }), "invalid duration refused");
+  assert(!(await invoke("awake_status", {})).active, "a refused request leaves nothing held");
+  await invoke("awake_set", { request: { mode: "indefinite", keep_display: true } });
   assert(await fails(invoke("file_selection", { target: "image-resizer" }), "unavailable"), "disabling stops the utility");
 
   document.querySelector("button[aria-label='Edit shortcut']").click();
@@ -154,7 +191,7 @@
   assert(violations.length === 0, `CSP violations: ${violations.join(",")}`);
 
   // This allowed change leaves a durable success marker in the disposable settings store.
-  await invoke("set_utility_enabled", { id: "awake", enabled: true });
+  await invoke("set_appearance", { appearance: "light" });
 })().catch((error) => {
   // Deliberately leave the success marker absent on any failure.
   console.error(error);

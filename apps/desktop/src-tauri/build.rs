@@ -22,6 +22,19 @@ fn main() {
             "resize_start",
             "resize_status",
             "resize_cancel",
+            "set_shortcut",
+            "palette_open",
+            "take_route",
+            "awake_set",
+            "awake_status",
+            "color_convert",
+            "color_contrast",
+            "color_sample",
+            "color_copy",
+            "color_history",
+            "palette_query",
+            "palette_run",
+            "palette_hide",
         ]),
     ))
     .expect("generate desktop build metadata");
@@ -35,6 +48,7 @@ fn main() {
 /// Xcode toolchain and links the system Swift runtime (present on macOS 14+).
 fn build_native_shell() {
     println!("cargo:rerun-if-changed=native/Shell.swift");
+    println!("cargo:rerun-if-changed=native/Utilities.swift");
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let arch = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
         Ok("aarch64") => "arm64",
@@ -54,7 +68,13 @@ fn build_native_shell() {
         ])
         .args(["-module-name", "LduShell", "-target"])
         .arg(format!("{arch}-apple-macosx14.0"))
-        .args(["-sdk", &sdk, "native/Shell.swift", "-o"])
+        .args([
+            "-sdk",
+            &sdk,
+            "native/Shell.swift",
+            "native/Utilities.swift",
+            "-o",
+        ])
         .arg(out.join("libLduShell.a"))
         .status()
         .expect("run swiftc");
@@ -65,6 +85,7 @@ fn build_native_shell() {
         .and_then(|bin| bin.parent())
         .map(|usr| usr.join("lib/swift/macosx"))
         .expect("toolchain swift lib");
+    println!("cargo:rustc-link-lib=framework=IOKit");
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-search=native={}", toolchain_lib.display());
     println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");

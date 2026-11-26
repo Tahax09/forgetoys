@@ -137,7 +137,45 @@ pub fn qa_drops(app: &AppHandle) {
     }
 }
 
+/// LDU_MEASURE_PALETTE=n: open and hide the Command Palette n times (it must be enabled in
+/// the disposable settings), printing a marker per show; the page's first query marks
+/// keyboard-ready. Then exit.
+fn palette_cycles(app: &AppHandle, cycles: u32) {
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(4));
+        for cycle in 0..cycles {
+            let main = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                println!("ldu palette show {cycle}");
+                let opened = crate::open_palette(&main);
+                if !opened {
+                    println!("ldu palette failed");
+                }
+            });
+            thread::sleep(Duration::from_millis(1200));
+            let main = app.clone();
+            let _ = app.run_on_main_thread(move || crate::palette::hide(&main));
+            thread::sleep(Duration::from_millis(600));
+        }
+        app.exit(0);
+    });
+}
+
+pub fn palette_query(seq: u64) {
+    if enabled() {
+        println!("ldu palette query {seq}");
+    }
+}
+
 pub fn schedule(app: &AppHandle) {
+    if let Some(cycles) = std::env::var("LDU_MEASURE_PALETTE")
+        .ok()
+        .and_then(|v| v.parse::<u32>().ok())
+    {
+        palette_cycles(app, cycles.clamp(1, 50));
+        return;
+    }
     if std::env::var_os("LDU_MEASURE_QA").is_some() {
         return;
     }

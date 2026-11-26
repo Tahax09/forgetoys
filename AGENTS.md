@@ -12,7 +12,7 @@ Independent, local-first desktop utility suite for macOS and Linux (ARM64 and x8
 - Stage 1 (foundation): implemented; **not qualified**. Platform-adaptive UI with native macOS chrome done. Open gates: Linux GLib advisory, missing target environments, native assistive-technology coverage. See [ROADMAP](docs/ROADMAP.md#stage-1-acceptance-criteria) and [evidence](docs/testing/PLATFORM_MATRIX.md).
 - Stage 1.1 stabilization: done (native warm-open stall fixed, Playwright port reuse fixed, toolbar hard edge accepted). Pending gates: Linux rebuild/smoke (no reachable VM or authorized Docker), macOS accessibility toggles (TCC refused `defaults write`), VoiceOver, Orca, Intel Mac, Linux x86-64, hosted CI. See [Stage 1.1 evidence](docs/testing/PLATFORM_MATRIX.md#stage-11-stabilization--25-november-2026).
 - Stage 2: Batch Rename, Image Resizer and Text Transformations implemented; Color Picker portable math implemented (UI, sampling, clipboard, history in Stage 3). Not qualified: same pending gates plus Linux execution of the new file paths. Linux production stays blocked by RUSTSEC-2024-0429. See [utility records](docs/utilities/README.md) and [Stage 2 evidence](docs/testing/PLATFORM_MATRIX.md#stage-2-portable-utilities--25-november-2026).
-- Stage 3 (Command Palette, Awake, Color Picker UI/sampling) not started. Rebrand to OmniToys deferred by the user after a naming-conflict check (an active same-category GitHub project named OmniToys exists).
+- Stage 3: Command Palette, Awake and Color Picker implemented; verified on macOS ARM64 and x86-64 under Rosetta; Linux type-checked only. Pending gates: interactive color sampling, native file panel, VoiceOver, Orca, Linux desktops, native Intel, hosted CI. See [Stage 3 evidence](docs/testing/PLATFORM_MATRIX.md#stage-3-native-productivity-utilities--26-november-2026). Stage 4 not started. Rebrand to OmniToys deferred by the user after a naming-conflict check (an active same-category GitHub project named OmniToys exists).
 
 ## Architecture
 
@@ -52,7 +52,7 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
-As relevant: `npm run test:visual` in `apps/desktop` (Playwright Chromium + WebKit visual regression, axe, keyboard; `test:visual:update` after intended UI changes), `scripts/verify-macos-webview.py` (real WKWebView), `scripts/linux-container-smoke.sh` (WebKitGTK under Xvfb, container evidence only), `scripts/measure-macos.py` (budgets), `scripts/security-checks.sh` (OSV, cargo-deny, licenses, Gitleaks, SPDX; nonzero while the GLib gate is open). Never claim an unexecuted check passed. Label evidence as native hardware, VM desktop, container, cross-build or CI.
+Linux type-check without a Linux host: official Rust toolchain with Linux targets plus a stub `pkg-config` (`PKG_CONFIG_ALLOW_CROSS=1`), `cargo clippy --target <linux-triple>`; type-check evidence only. As relevant: `npm run test:visual` in `apps/desktop` (Playwright Chromium + WebKit visual regression, axe, keyboard; `test:visual:update` after intended UI changes), `scripts/verify-macos-webview.py` (real WKWebView), `scripts/linux-container-smoke.sh` (WebKitGTK under Xvfb, container evidence only), `scripts/measure-macos.py` (budgets), `scripts/security-checks.sh` (OSV, cargo-deny, licenses, Gitleaks, SPDX; nonzero while the GLib gate is open). Never claim an unexecuted check passed. Label evidence as native hardware, VM desktop, container, cross-build or CI.
 
 ## Conventions
 

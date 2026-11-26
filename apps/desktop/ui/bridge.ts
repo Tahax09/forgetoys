@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { DesktopBridge, Snapshot } from "./model";
+import type { DesktopBridge, PaletteBridge, Snapshot } from "./model";
 
 export const nativeBridge: DesktopBridge = {
   snapshot: () => invoke<Snapshot>("dashboard_snapshot"),
@@ -20,4 +20,20 @@ export const nativeBridge: DesktopBridge = {
   resizeStart: (options) => invoke("resize_start", { options }),
   resizeStatus: () => invoke("resize_status", {}),
   resizeCancel: (id) => invoke("resize_cancel", { id }),
+  setShortcut: (action, setting) => invoke<Snapshot>("set_shortcut", { action, setting }),
+  openPalette: () => invoke("palette_open", {}),
+  takeRoute: () => invoke("take_route", {}),
+  awakeSet: (request) => invoke("awake_set", { request }),
+  awakeStatus: () => invoke("awake_status", {}),
+  colorConvert: (input) => invoke("color_convert", { input }),
+  colorContrast: (foreground, background) => invoke("color_contrast", { foreground, background }),
+  colorSample: () => invoke("color_sample", {}),
+  colorCopy: (input) => invoke("color_copy", { input }),
+  colorHistory: (enabled, remove, clear) => invoke<Snapshot>("color_history", { enabled, remove, clear }),
+};
+
+export const paletteBridge: PaletteBridge = {
+  query: (query, seq) => invoke("palette_query", { query, seq }),
+  run: (id, query) => invoke("palette_run", { id, query }),
+  hide: () => invoke("palette_hide", {}),
 };

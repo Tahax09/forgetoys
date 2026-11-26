@@ -20,5 +20,17 @@ tauri = { version = "2.12.7", default-features = false, features = ["wry", "tray
 # Public NSProcessInfo.operatingSystemVersion for material availability gating. Already in the graph via Tauri.
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo"] }
 
+# Global shortcuts (Carbon hot keys on macOS, X11 key grab on Linux X11 sessions only).
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+global-hotkey = "0.10"
+
+# Linux desktop services through the GTK stack Tauri already uses (same versions as the
+# lockfile): GIO for desktop-entry launch and XDG portals over D-Bus, GTK for explicit copy.
+[target.'cfg(target_os = "linux")'.dependencies]
+gio = "0.18"
+glib = "0.18"
+gtk = "0.18"
+gdk = "0.18"
+
 [features]
 measurement = []

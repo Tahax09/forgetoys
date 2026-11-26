@@ -88,6 +88,23 @@ Across target rows test assistive technology and keyboard focus, forced scaling/
 | cargo-deny, OSV, Gitleaks, SPDX | Restored as local tools (cargo-deny 0.22.1, osv-scanner 2.7.1, gitleaks 8.30.1, syft 1.57.2); `scripts/security-checks.sh` now prefers them and falls back to the pinned images only when Docker runs. On `222d789`: cargo-deny bans, licenses and sources ok; advisories report only RUSTSEC-2024-0429 (glib, Linux gate) and RUSTSEC-2024-0370 (proc-macro-error); OSV the same plus the unused chrono edge; Gitleaks no leaks; SPDX 2.3 source SBOM with 436 packages. Overall exit 1 as expected while the GLib gate is open. | Passed except the known gate |
 | Linux, Intel Mac, AMD64, VoiceOver, Orca, hosted CI | No environment or not authorized. | Pending release gates |
 
+### Stage 3 native productivity utilities · 26 November 2026
+
+| Capability | Evidence class and result | Status |
+| --- | --- | --- |
+| Core engines (palette ranking, calculator, shortcuts, Awake state machine, settings v2 migration, color history) | Native macOS ARM64: 69 core tests (1 release benchmark ignored by default), property tests (calculator 50,000 cases, search 5,000). Release: palette search 1.54 ms over 2,000 entries. | Verified |
+| Host | 14 host tests: strict Stage 3 inputs, palette-only origin, factory per utility, every capability file registered in `tauri.conf.json`, hot-key code mapping, Awake release on disable/replace/drop. | Verified |
+| Command Palette in the real app | Real WKWebView smoke: shortcut registered through Carbon (`active`), reserved chord refused, custom chord registered, all shortcuts unregistered when disabled, palette window opened, palette commands refused from the dashboard by the ACL. Measurement build: first open (WebView construction and app listing) 211–222 ms; warm show median 22.8 ms, p95 28.9 ms (n = 27; load average 6–10). | Verified (macOS) |
+| Awake | Real app: `pmset -g assertions` lists the app's `PreventUserIdleDisplaySleep` assertion while on; it is gone after the app quits. | Verified (macOS) |
+| Color Picker | Real app: conversion, contrast, copy restricted to color text (clipboard saved and restored by the driver), history remembers only while on and is deleted when turned off. Interactive `NSColorSampler` and the Wayland PickColor portal need a click on the screen. | Manual entry verified; sampling **implemented, not verified** |
+| Hidden bug caught | The smoke found that new utilities had no runtime factory and that the palette capability was not listed in `tauri.conf.json` (silently ignored by Tauri); both fixed and now covered by tests. | Fixed |
+| UI | Playwright Chromium and WebKit: 208 tests, two consecutive clean runs; palette window and three new tool pages in both presentations and themes; axe zero violations (axe caught a 4:1 selection contrast in the macOS palette, fixed). | Verified (browser engines, not WKWebView) |
+| Intel macOS | Cross-built x86-64 binary (official Rust 1.100.0 toolchain in an isolated scratch directory) passed the full real-WKWebView smoke under **Rosetta 2** on Apple Silicon. | Translated execution; native Intel hardware pending |
+| Linux aarch64 and x86-64 | `cargo clippy --all-targets --all-features -D warnings` for both targets with a stub `pkg-config` (type-check only, no linking or execution). Found and fixed two Linux-only compile errors. | Type-checked; runtime pending |
+| Wayland global shortcuts | Not implemented (GlobalShortcuts portal); reported unsupported; no XWayland fallback. | Unsupported |
+| X11 color sampling | Not implemented; reported unsupported. | Unsupported |
+| VoiceOver, Orca, hosted CI, Linux desktops, native Intel, multi-monitor/HDR sampling | No environment or interaction. | Pending release gates |
+
 ### Reproduction
 
 ```sh

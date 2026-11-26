@@ -49,6 +49,9 @@ export interface Snapshot {
     appearance: Appearance;
     menu_bar: boolean;
     utilities: Record<UtilityId, boolean>;
+    shortcuts: Record<ShortcutAction, ShortcutSetting>;
+    awake: { minutes: number; keep_display: boolean };
+    color_picker: { history_enabled: boolean; history: string[] };
   };
   storage: StorageStatus;
   settings_writable: boolean;
@@ -65,6 +68,52 @@ export interface Snapshot {
   arch: string;
   menu_bar_active: boolean;
   logging_active: boolean;
+  shortcuts: ShortcutStatus[];
+}
+
+export type ShortcutAction = "command-palette" | "color-picker";
+export type Modifier = "Meta" | "Control" | "Alt" | "Shift";
+export interface HostChord { modifiers: Modifier[]; key: string }
+export type ShortcutSetting = { mode: "default" } | { mode: "off" } | { mode: "custom"; chord: HostChord };
+export interface ShortcutStatus {
+  action: ShortcutAction;
+  chord: HostChord | null;
+  state: "active" | "inactive" | "conflict" | "unsupported";
+}
+
+export type AwakeRequest =
+  | { mode: "off" }
+  | { mode: "timed"; minutes: number; keep_display: boolean }
+  | { mode: "indefinite"; keep_display: boolean };
+export interface AwakeStatus { active: boolean; indefinite: boolean; keep_display: boolean; remaining_seconds: number | null }
+
+export type ColorFormat = "hex" | "rgb" | "hsl" | "hsv" | "cmyk" | "oklch";
+export interface ColorInfo {
+  formats: Record<ColorFormat, string>;
+  hex: string;
+  rgba: [number, number, number, number];
+  in_gamut: boolean;
+  detected: ColorFormat | null;
+}
+export interface Contrast {
+  ratio: number;
+  display: number;
+  aa_normal: boolean;
+  aa_large: boolean;
+  aaa_normal: boolean;
+  aaa_large: boolean;
+  non_text: boolean;
+}
+export interface PaletteHit {
+  entry: { id: string; title: string; subtitle: string; kind: "action" | "application" | "calculator" };
+  score: number;
+}
+
+/** Bridge available to the Command Palette window only. */
+export interface PaletteBridge {
+  query(query: string, seq: number): Promise<{ seq: number; hits: PaletteHit[] }>;
+  run(id: string, query: string): Promise<void>;
+  hide(): Promise<void>;
 }
 
 export interface DesktopBridge {
@@ -88,6 +137,16 @@ export interface DesktopBridge {
   resizeStart(options: ResizeOptions): Promise<number>;
   resizeStatus(): Promise<ResizeProgress | null>;
   resizeCancel(id: number): Promise<void>;
+  setShortcut(action: ShortcutAction, setting: ShortcutSetting): Promise<Snapshot>;
+  openPalette(): Promise<void>;
+  takeRoute(): Promise<{ route: string; pick: boolean } | null>;
+  awakeSet(request: AwakeRequest): Promise<AwakeStatus>;
+  awakeStatus(): Promise<AwakeStatus>;
+  colorConvert(input: string): Promise<ColorInfo>;
+  colorContrast(foreground: string, background: string): Promise<Contrast>;
+  colorSample(): Promise<ColorInfo | null>;
+  colorCopy(input: string): Promise<void>;
+  colorHistory(enabled: boolean, remove: string | null, clear: boolean): Promise<Snapshot>;
 }
 
 export type FileTarget = "batch-rename" | "image-resizer";

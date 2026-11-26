@@ -152,6 +152,29 @@ export function Dashboard({ bridge, initialRoute = "dashboard" }: { bridge: Desk
   }, []);
 
   useEffect(() => { void request(() => bridge.snapshot()); }, [bridge, request]);
+
+  // Pages requested by the palette or a global shortcut: taken from the host once.
+  const takeRoute = useRef<() => void>(() => undefined);
+  takeRoute.current = () => {
+    void bridge.takeRoute().then((next) => {
+      if (!next) return;
+      navigate(next.route as Route);
+      if (!next.pick) return;
+      let attempts = 0;
+      const timer = setInterval(() => {
+        const color = (window as unknown as { __lduColor?: { pick: () => void } }).__lduColor;
+        if (color || ++attempts > 20) {
+          clearInterval(timer);
+          color?.pick();
+        }
+      }, 100);
+    }).catch(() => undefined);
+  };
+  useEffect(() => {
+    takeRoute.current();
+    Object.assign(window, { __lduRoute: () => takeRoute.current() });
+    return () => { Reflect.deleteProperty(window, "__lduRoute"); };
+  }, []);
   useEffect(() => {
     document.documentElement.dataset.appearance = snapshot?.settings.appearance ?? "system";
   }, [snapshot?.settings.appearance]);
@@ -223,6 +246,7 @@ export function Dashboard({ bridge, initialRoute = "dashboard" }: { bridge: Desk
 
   const props: PageProps | undefined = snapshot && {
     snapshot, platform, busy, heading, navigate, bridge, announce: setNotice,
+    update: (work, message) => void request(work, message),
     setUtility: (id, enabled) => void request(() => bridge.setUtility(id, enabled), `${names[id]} preference saved.`),
     setAppearance: (appearance: Appearance) => void request(() => bridge.setAppearance(appearance), "Theme saved."),
     setMenuBar: (enabled) => void request(() => bridge.setMenuBar(enabled), "Menu bar preference saved."),

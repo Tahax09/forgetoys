@@ -66,3 +66,16 @@ Settings are per-user, lock-protected and atomic-replace. Migration and recovera
 | Metadata leakage | EXIF/XMP/IPTC/comments always dropped; ICC profile optional | — |
 | Clipboard or background monitoring | Text Transformations reads only the text field; no clipboard API is called (tested) | — |
 | Logging sensitive data | New events `files-selected`, `rename-completed`, `rename-not-completed` carry no payload | — |
+
+## Stage 3 utilities
+
+| Threat | Control | Residual |
+| --- | --- | --- |
+| Palette window abused to run arbitrary programs | Separate window and capability granting only `palette_query`, `palette_run`, `palette_hide`; the page sends opaque entry IDs; applications come from the host's own listing; launch through Launch Services or GIO with the desktop file, never a shell | A compromised palette page can launch any listed application or utility action |
+| Calculator code execution | Fixed grammar parser; no evaluation of identifiers beyond `pi`, `e` and a closed function list; length, token and depth bounds; property-tested | — |
+| Background indexing or monitoring | Catalog built on open, refreshed at most every 30 s while in use, kept in memory, dropped when disabled; no file watchers | — |
+| Global shortcut misuse | Registered only for enabled utilities on macOS and confirmed X11; nothing on Wayland (no XWayland fallback); reserved and duplicate chords refused; manager destroyed when nothing is registered | Other applications' hot keys cannot be detected on macOS before registration |
+| Keeping the machine awake unintentionally | Every request replaces the previous lease; release on expiry, off, disable and quit (verified with `pmset`); never restored at startup | A crash relies on the OS releasing the process's assertions or portal requests |
+| Screen capture | Sampling only through the system sampler or the portal, on a user action; one sample at a time; no continuous capture | Sampling not yet exercised interactively |
+| Clipboard | Writes only on explicit actions; Color Picker copies only text that parses as a color; calculator copies only its computed result; nothing reads the clipboard | — |
+| Logging | No new payload-carrying events | — |

@@ -52,7 +52,7 @@ for (const [presentation, session] of presentations) for (const scheme of scheme
 }
 
 // Stage 2 tools with sample selections (fixture bridge; real filesystem work is covered by Rust tests).
-const toolRoutes = ["batch-rename", "image-resizer", "text-transformations"] as const;
+const toolRoutes = ["batch-rename", "image-resizer", "text-transformations", "command-palette", "awake", "color-picker"] as const;
 for (const [presentation, session] of presentations) {
   for (const scheme of schemes) {
     test.describe(`${presentation} tools ${scheme}`, () => {
@@ -69,6 +69,13 @@ for (const [presentation, session] of presentations) {
             await page.getByLabel("Text", { exact: true }).fill("the lord of the rings");
             await page.getByRole("button", { name: "Transform", exact: true }).click();
             await expect(page.getByLabel("Result")).toHaveValue("The Lord Of The Rings");
+          }
+          if (route === "color-picker") {
+            await expect(page.getByText("oklch(0.58547 0.20387 277.117)")).toBeVisible();
+            await expect(page.getByText("4.47 : 1")).toBeVisible();
+          }
+          if (route === "awake") {
+            await expect(page.getByText("The computer sleeps normally.")).toBeVisible();
           }
           if (route === "image-resizer") {
             await page.getByRole("button", { name: "Resize 2 pictures" }).click();
@@ -125,6 +132,89 @@ test("disabled tools show how to turn them on and run nothing", async ({ page })
   await expect(page.getByLabel("Search for")).toHaveCount(0);
 });
 
+for (const [presentation, session] of presentations) {
+  for (const scheme of schemes) {
+    test(`${presentation} palette window ${scheme} matches baseline and passes axe`, async ({ page }) => {
+      test.info().annotations.push({ type: "scheme", description: scheme });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: 640, height: 420 });
+      await page.goto(`/tests/browser.html?${session}&palette`);
+      await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused();
+      await expect(page.getByRole("option")).toHaveCount(2);
+      await page.keyboard.type("s");
+      await expect(page.getByRole("option", { name: /Safari/ })).toBeVisible();
+      await expect(page).toHaveScreenshot(`${presentation}-palette-${scheme}.png`);
+      expect(await axe(page)).toEqual([]);
+    });
+  }
+}
+
+test("palette is keyboard-first: arrows, Return, Escape and calculator", async ({ page }) => {
+  await page.goto("/tests/browser.html?session=mac-os&palette");
+  const box = page.getByRole("combobox", { name: "Search" });
+  await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(box).toHaveAttribute("aria-activedescendant", await page.getByRole("option").nth(1).getAttribute("id") ?? "");
+  await page.keyboard.press("Enter");
+  await box.fill("2+2*3");
+  await expect(page.getByRole("option", { name: /^8/ })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Copied 8");
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => (globalThis as unknown as { __fixturePaletteRuns: string[] }).__fixturePaletteRuns)).toEqual(["awake:60", "calc", "hide"]);
+  await expect(box).toBeFocused();
+});
+
+test("shortcut editor saves, reports reserved chords and restores focus", async ({ page }) => {
+  await open(page, "session=mac-os&tools&route=command-palette");
+  await expect(page.getByText("Works in every app while this utility is on.")).toBeVisible();
+  const edit = page.getByRole("button", { name: "Edit shortcut" });
+  await edit.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator(".key-preview").press("Meta+Space");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("The system or most apps already use this shortcut.");
+  await dialog.locator(".key-preview").press("Control+Alt+K");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("img", { name: "Control + Option + K" })).toBeVisible();
+  await page.getByRole("button", { name: "Turn off" }).click();
+  await expect(page.getByText("Turned off.", { exact: true })).toBeVisible();
+});
+
+test("Wayland reports global shortcuts as unsupported and keeps the dashboard entry", async ({ page }) => {
+  await open(page, "session=wayland&tools&route=command-palette");
+  await expect(page.getByText("Wayland needs the GlobalShortcuts portal").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Command Palette" })).toBeEnabled();
+});
+
+test("color picker validates input, copies explicitly and keeps history opt-in", async ({ page }) => {
+  await open(page, "session=mac-os&tools&route=color-picker");
+  await page.getByRole("textbox", { name: "Color", exact: true }).fill("not a color");
+  await expect(page.getByRole("alert")).toContainText("Use HEX, rgb(), hsl(), hsv(), cmyk() or oklch().");
+  await page.getByRole("textbox", { name: "Color", exact: true }).fill("#336699");
+  await expect(page.getByText("rgb(51, 102, 153)")).toBeVisible();
+  await page.getByRole("button", { name: "Copy RGB" }).click();
+  await expect(page.getByRole("switch", { name: "Remember picked and copied colors" })).toHaveAttribute("aria-checked", "false");
+  await page.getByRole("switch", { name: "Remember picked and copied colors" }).click();
+  await expect(page.getByRole("button", { name: "Use #14b8a6" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByRole("button", { name: "Use #14b8a6" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pick from screen" })).toBeVisible();
+});
+
+test("awake turns off and reports status", async ({ page }) => {
+  await open(page, "session=wayland&tools&route=awake");
+  await page.getByRole("button", { name: "Duration" }).click().catch(() => undefined);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Keep awake" }).click();
+  await expect(page.getByText("Keeping the computer awake")).toBeVisible();
+  await expect(page.getByText(/^(1 h 0 min|59 min \d+ s) left\.$/)).toBeVisible();
+  await page.getByRole("button", { name: "Turn off" }).click();
+  await expect(page.getByText("The computer sleeps normally.")).toBeVisible();
+});
+
 // macOS native chrome: AppKit draws sidebar/toolbar/search; the page renders content only.
 // Native pixels are verified separately by scripts/verify-macos-webview.py captures.
 for (const scheme of schemes) {
@@ -176,7 +266,7 @@ test.describe("window sizes and scaling", () => {
     });
 
     test(`${presentation} shortcut sheet and theme menu`, async ({ page }) => {
-      await open(page, `${session}&route=general`);
+      await open(page, `${session}&route=general&tools`);
       await page.getByRole("button", { name: /App theme/ }).click();
       await expect(page.getByRole("listbox")).toBeVisible();
       await expect(page).toHaveScreenshot(`${presentation}-theme-menu.png`);
@@ -202,7 +292,7 @@ test.describe("window sizes and scaling", () => {
 
 test.describe("interaction states", () => {
   test("search suggests settings and navigates by keyboard", async ({ page }) => {
-    await open(page, "route=dashboard");
+    await open(page, "route=dashboard&tools");
     await page.keyboard.press("Meta+f");
     const search = page.getByRole("combobox", { name: "Search utilities and settings" });
     await expect(search).toBeFocused();
@@ -251,13 +341,14 @@ test.describe("interaction states", () => {
   });
 
   test("shortcut editor dialog traps focus and restores it", async ({ page, browserName }) => {
-    await open(page, "route=color-picker");
+    // Wayland: global shortcuts are unsupported, so Save stays disabled with a reason.
+    await open(page, "route=color-picker&tools&session=wayland");
     const edit = page.getByRole("button", { name: "Edit shortcut" });
     await edit.click();
-    const dialog = page.getByRole("dialog", { name: "Activation shortcut" });
+    const dialog = page.getByRole("dialog", { name: "Pick a color" });
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Control+Alt+K");
-    await expect(dialog.locator("kbd")).toHaveText(["⌃", "⌥", "K"]);
+    await expect(dialog.locator("kbd")).toHaveText(["Ctrl", "Alt", "K"]);
     await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
     await expect(dialog).toContainText("Shortcuts are unavailable");
     await expect(page).toHaveScreenshot("macos-shortcut-dialog-focus.png");
@@ -270,7 +361,7 @@ test.describe("interaction states", () => {
   });
 
   test("Linux sessions use text modifier labels", async ({ page }) => {
-    await open(page, "route=command-palette&session=wayland");
+    await open(page, "route=command-palette&session=wayland&tools");
     await page.getByRole("button", { name: "Edit shortcut" }).click();
     await page.keyboard.press("Control+Shift+P");
     await expect(page.getByRole("dialog").locator("kbd")).toHaveText(["Ctrl", "Shift", "P"]);

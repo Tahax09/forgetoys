@@ -447,3 +447,24 @@ textarea { font: inherit; color: inherit; }
 .data-table tr[data-tone="muted"] { color: var(--text-2); }
 .data-table tr[data-tone="rename"] .new { font-weight: 600; }
 .data-table tr[data-tone="blocked"] .status { color: var(--critical); font-weight: 600; }
+
+/* Command Palette window (palette.html): a search field over a result list. */
+.palette-body { min-width: 0; background: var(--bg); }
+.palette { display: flex; flex-direction: column; height: 100vh; box-sizing: border-box; padding: var(--size-80); gap: var(--size-80); }
+.palette-search { display: flex; align-items: center; gap: var(--size-120); padding: 0 var(--size-120); border: 1px solid var(--control-stroke); border-bottom-color: var(--control-strong); border-radius: var(--radius-control); background: var(--control-input-active); }
+.palette-input { flex: 1; min-width: 0; height: var(--size-480); border: 0; background: transparent; font-size: var(--size-200); outline: none; }
+.palette-input::placeholder { color: var(--text-2); }
+.palette-results { flex: 1; overflow-y: auto; }
+.palette-option { display: flex; align-items: center; gap: var(--size-120); min-height: var(--size-480); padding: 0 var(--size-120); border-radius: var(--radius-control); cursor: default; }
+.palette-option[aria-selected="true"] { background: var(--subtle-hover); box-shadow: inset var(--size-30) 0 0 var(--accent); }
+.palette-text { display: flex; flex-direction: column; min-width: 0; }
+.palette-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.palette-subtitle, .palette-empty, .palette-status { font-size: var(--size-120); color: var(--text-2); }
+.palette-empty { margin: 0; padding: var(--size-120); }
+.palette-status { margin: 0; min-height: var(--size-160); padding: 0 var(--size-120); }
+
+/* Color Picker swatches: the color comes from a custom property set at runtime (no inline style attribute). */
+.swatch { display: inline-block; width: var(--size-240); height: var(--size-240); flex: none; border-radius: var(--radius-control); border: 1px solid var(--control-strong); background: var(--swatch, transparent); }
+.history { display: flex; flex-wrap: wrap; gap: var(--size-80); }
+.history-chip { display: inline-flex; align-items: center; gap: var(--size-80); padding: var(--size-40) var(--size-80); border: 1px solid var(--control-stroke); border-radius: var(--radius-control); background: var(--control); font-family: var(--font-mono); font-size: var(--size-120); }
+.history-chip .swatch { width: var(--size-160); height: var(--size-160); }
