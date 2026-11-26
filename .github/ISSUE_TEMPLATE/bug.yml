@@ -1,0 +1,18 @@
+name: Bug report
+description: Report a reproducible application or documentation problem.
+title: "[Bug] "
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: Build and environment
+      description: Include the version or commit, OS version, architecture, desktop session, and whether the build was native, translated, or containerized.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps, expected result, and actual result
+      description: Use disposable files. Include relevant capability status and whether permission was granted or declined. Remove private paths, clipboard contents, and screenshots containing personal data.
+    validations:
+      required: true

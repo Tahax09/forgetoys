@@ -1,6 +1,12 @@
 # Command Palette
 
-**Strategy.** A keyboard-first launcher window (`palette.html`, its own Tauri window and capability) over portable engines in `ldu-core`: `palette` (deterministic ranking, cancellation, Desktop Entry parser) and `calc` (bounded recursive-descent calculator). Application discovery and launch use public OS APIs: `NSWorkspace`/Launch Services on macOS, freedesktop.org desktop entries launched through GIO on Linux. Global activation uses `global-hotkey` (Tauri organization; Carbon hot keys on macOS, an X11 key grab on X11).
+## Use the utility
+
+Enable and open **Command Palette** from the dashboard or use its configured shortcut. Type an application name, built-in action, or an expression such as `2*(3+4)`. Use the arrow keys to select a result, Return to run it or copy the calculation, and Escape to close. If the shortcut is denied or conflicts, use the dashboard action.
+
+## Implementation and verification
+
+**Strategy.** A keyboard-first launcher window (`palette.html`, its own Tauri window and capability) over portable engines in `forgetoys-core`: `palette` (deterministic ranking, cancellation, Desktop Entry parser) and `calc` (bounded recursive-descent calculator). Application discovery and launch use public OS APIs: `NSWorkspace`/Launch Services on macOS, freedesktop.org desktop entries launched through GIO on Linux. Global activation uses `global-hotkey` (Tauri organization; Carbon hot keys on macOS, an X11 key grab on X11).
 
 **Upstream references.** Command Palette apps and calculator extensions ([AppCache.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/cmdpal/ext/Microsoft.CmdPal.Ext.Apps/AppCache.cs), [CalculateEngine.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/cmdpal/ext/Microsoft.CmdPal.Ext.Calc/Helper/CalculateEngine.cs), [CalculatorCopyCommand.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/cmdpal/ext/Microsoft.CmdPal.Ext.Calc/Commands/CalculatorCopyCommand.cs)) and the PowerToys Run fuzzy matcher ([StringMatcher.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/common/Common.Search/FuzzSearch/StringMatcher.cs)). Behavior was reimplemented; no source was copied.
 

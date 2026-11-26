@@ -1,0 +1,11 @@
+name: Feature request
+description: Describe a desktop workflow or an accessibility need.
+title: "[Feature] "
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Workflow and expected outcome
+      description: Describe the current steps, the desired result, and affected platforms or desktop sessions.
+    validations:
+      required: true

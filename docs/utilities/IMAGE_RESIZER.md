@@ -1,6 +1,12 @@
 # Image Resizer
 
-**Strategy.** `ldu_core::resize` built on the `image` crate (JPEG via `zune-jpeg`, PNG via `png`; all other codecs disabled), with upstream size rules reimplemented. Native imaging APIs (ImageIO, GdkPixbuf) were not chosen: they differ per platform, and GdkPixbuf adds to the blocked GLib stack.
+## Use the utility
+
+Open **Image Resizer** and drop JPEG or PNG files or choose them with the file panel. Select a preset or custom size, fit mode, output format, and filename pattern. Select **Resize** and review per-file results. Cancel stops further work. Completed copies appear beside their originals.
+
+## Implementation and verification
+
+**Strategy.** `forgetoys_core::resize` built on the `image` crate (JPEG via `zune-jpeg`, PNG via `png`; all other codecs disabled), with upstream size rules reimplemented. Native imaging APIs (ImageIO, GdkPixbuf) were not chosen: they differ per platform, and GdkPixbuf adds to the blocked GLib stack.
 
 **Upstream references.** [ResizeSize.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/imageresizer/ui/Models/ResizeSize.cs), [ResizeOperation.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/imageresizer/ui/Models/ResizeOperation.cs), [ResizeFit.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/imageresizer/ui/Models/ResizeFit.cs), [ResizeSizeTests.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/imageresizer/tests/Models/ResizeSizeTests.cs), [ResizeMetadataTests.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/imageresizer/tests/Models/ResizeMetadataTests.cs). Behavior was reimplemented; no source or test images were copied.
 

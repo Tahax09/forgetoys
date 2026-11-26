@@ -13,3 +13,12 @@
 /apps/desktop/test-results/
 /apps/desktop/playwright-report/
 /apps/desktop/test-failure-log/
+
+# Local assistant and editor state
+/.gstack/
+/.claude-flow/
+/.swarm/
+/.idea/
+
+# Generated Python bytecode
+__pycache__/

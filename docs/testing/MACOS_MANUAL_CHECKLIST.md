@@ -1,6 +1,6 @@
 # macOS manual qualification checklist
 
-For the checks that need a person at the Mac. Record date, macOS build, Mac model, architecture, display setup and the result (pass / fail / not applicable) for each row in [PLATFORM_MATRIX.md](PLATFORM_MATRIX.md). Use a release build (`cargo build -p ldu-desktop --release --locked`) or the bundled app. Rosetta runs count as translated execution, not Intel qualification.
+For the checks that need a person at the Mac. Record date, macOS build, Mac model, architecture, display setup and the result (pass / fail / not applicable) for each row in [PLATFORM_MATRIX.md](PLATFORM_MATRIX.md). Use a release build (`cargo build -p forgetoys-desktop --release --locked`) or the bundled app. Rosetta runs count as translated execution, not Intel qualification.
 
 ## Preparation
 
@@ -65,4 +65,4 @@ Set each, check, then restore the values noted in Preparation.
 
 ## Native Intel (not Rosetta)
 
-On an Intel Mac: run `python3 scripts/verify-macos-webview.py target/release/ldu-desktop` and the stability script. Record as native Intel evidence; Rosetta results do not substitute.
+On an Intel Mac: run `python3 scripts/verify-macos-webview.py target/release/forgetoys` and the stability script. Record as native Intel evidence; Rosetta results do not substitute.

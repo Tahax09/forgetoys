@@ -25,7 +25,7 @@ Stage 1 implementation and the six planned dashboard entries are present. The da
 
 ## Stage 2 · MVP workflows
 
-The approved MVP contains six utilities. Stage 2 implements the five workflows below and Color Picker’s portable color conversion and contrast calculations. Stage 3 delivers the production Color Picker.
+The approved MVP contains six utilities. The table records the first five workflow boundaries. Stage 2 implemented Batch Rename, Image Resizer, Text Transformations, and the portable Color Picker math. Stage 3 implemented Command Palette, Awake, and the Color Picker UI.
 
 | Workflow | MVP boundary and acceptance |
 | --- | --- |
@@ -47,11 +47,15 @@ Status, 25 November 2026: Batch Rename, Image Resizer and Text Transformations a
 
 Status, 26 November 2026: Command Palette (3A), Awake (3B) and Color Picker (3C) are implemented. Verified on native macOS ARM64 and as an x86-64 build under Rosetta 2; Linux code type-checks for aarch64 and x86-64 but has not run. Interactive color sampling, the native file panel, VoiceOver, Orca, Linux desktops, native Intel hardware and hosted CI remain pending release gates; no gate is waived. Utility records: [Command Palette](utilities/COMMAND_PALETTE.md), [Awake](utilities/AWAKE.md), [Color Picker](utilities/COLOR_PICKER.md). [Evidence](testing/PLATFORM_MATRIX.md#stage-3-native-productivity-utilities--26-november-2026).
 
-The sixth MVP utility supports manual entry, formatted output in all six representations, explicit clipboard copying, WCAG contrast, and opt-in bounded local color history with clear/delete controls. Manual entry remains available when sampling cannot run. Native sampling uses AppKit NSColorSampler, an explicit X11 sample, or XDG Desktop Portal PickColor. Validate the chosen backend per compositor and permissions. Never bypass TCC, Wayland restrictions or portal consent. Sample on a user gesture. Do not continuously capture, monitor in the background, or log captured pixels.
+The sixth MVP utility supports manual entry, formatted output in all six representations, explicit clipboard copying, WCAG contrast, and opt-in bounded local color history with clear/delete controls. Manual entry remains available when sampling cannot run. Native sampling uses AppKit NSColorSampler, or XDG Desktop Portal PickColor on Linux, including X11 when the portal supports it. Validate the chosen backend per compositor and permissions. Never bypass TCC, Wayland restrictions or portal consent. Sample on a user gesture. Do not continuously capture, monitor in the background, or log captured pixels.
 
 Qualify multi-monitor layout, mixed HiDPI/Retina scales, ICC profiles, and HDR-to-output behavior, including unsupported cases. Treat magnification, overlays and global shortcuts as independently detected optional capabilities and verify them separately. MVP Color Picker acceptance requires manual fallback, no unsolicited permissions or capture, cancellation/denial handling, bounded local history, and a documented verified sampling matrix.
 
 Subsequent expansion includes text extraction, measurement, preview, templates, shortcuts reference and character chooser as bounded modules. Window management, display control and compositor integrations require separate decisions. Future Windows and third-party extensions have separate qualification and security reviews.
+
+## Branding and repository readiness
+
+Stage 3.1 evidence was accepted at `976e4f4`. Keep all external qualification gates open. Complete the ForgeToys availability, asset, integration, migration and repository checks before starting Stage 4. [Platform evidence](testing/PLATFORM_MATRIX.md) · [Repository preparation](REPOSITORY.md)
 
 ## Packaging and distribution strategy
 

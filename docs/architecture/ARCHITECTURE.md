@@ -1,6 +1,6 @@
 # Architecture
 
-**Status** · Stage 1 foundation implemented. Production qualification remains open.
+**Status** · Stage 3.1 evidence accepted at `976e4f4`. ForgeToys implements six utilities. Production qualification remains open.
 
 **Scope** · A single-user, offline desktop suite. User-owned desktop sessions on Linux ARM64/x86-64 and macOS ARM64/x86-64 are the first targets. Windows is a future adapter.
 
@@ -63,6 +63,14 @@ Target WCAG 2.2 AA for UI content and follow Apple HIG for macOS menus and setti
 
 Build separately on supported runner architectures. Baseline prototype APIs use macOS 14 on the SDK target, pending OS support policy and real hardware qualification. Prefer a universal Developer ID signed/notarized macOS app after testing both slices, with a signed DMG and stable bundle identity for permissions. Linux starts with distro-native per-arch .deb and .rpm builds after glibc/WebKitGTK qualification, with runtime libraries from the supported distribution. Evaluate Flatpak after probing exported parent handles, user interaction, portals and file access. AppImage needs separate ABI and WebKitGTK risk review. Never install privileged runtime services automatically. Include uninstall expectations, artifact hashes, signing and SPDX notices in the [release strategy](../ROADMAP.md). [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), [XDG base directories](https://specifications.freedesktop.org/basedir-spec/latest/).
 
+
+## Current implementation
+
+`forgetoys-core` provides the portable registry, settings and utility engines. `forgetoys-desktop` builds the `forgetoys` executable and contains the IPC allowlists, WebView lifecycle, capability detection and native adapters. The macOS Swift bridge owns the AppKit chrome and system sampling, opens explicit file panels and holds Awake assertions. On Linux the host uses GIO/GTK for desktop services and the advertised XDG portals for file selection, sleep inhibition, color sampling and Wayland shortcuts. X11 shortcuts use the X11 key grab. Unknown or unsupported sessions expose the applicable foreground routes.
+
+The active ID is `io.github.tahax09.forgetoys`. The host validates the app-owned storage paths and obtains the current and legacy settings locks before importing. It copies preferences, historical settings archives, the rename recovery journal and rotating event logs using no-clobber replacement and a completion marker. The previous files stay in place for rollback. OS-managed WebView caches and permission grants are recreated by the OS. Neither build registers login autostart. [State and IPC ADR](adr/0003-state-and-ipc.md) · [Development and migration procedure](../DEVELOPMENT.md)
+
+The implementation notes below describe their respective stages. Use the [platform matrix](../testing/PLATFORM_MATRIX.md) for current evidence.
 
 ## Stage 1 implementation
 

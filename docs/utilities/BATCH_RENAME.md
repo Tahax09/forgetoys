@@ -1,6 +1,12 @@
 # Batch Rename
 
-**Strategy.** Custom Rust module `ldu_core::rename` reproducing upstream PowerRename semantics, with linear-time matching from the `regex` crate and no-clobber renames from public POSIX/macOS system calls. No existing crate covers preview, collision detection, stale-plan validation and crash recovery together, so the orchestration is custom.
+## Use the utility
+
+Open **Batch Rename** and drop items onto the dashboard or use **Choose…** when available. Enter search and replacement text, choose the scope and optional case or enumeration settings, then preview. Review blocked items and the proposed names before confirming. If the app reports an interrupted rename, use the recovery action before starting another batch.
+
+## Implementation and verification
+
+**Strategy.** Custom Rust module `forgetoys_core::rename` reproducing upstream PowerRename semantics, with linear-time matching from the `regex` crate and no-clobber renames from public POSIX/macOS system calls. No existing crate covers preview, collision detection, stale-plan validation and crash recovery together, so the orchestration is custom.
 
 **Upstream references.** [PowerRenameInterfaces.h](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/powerrename/lib/PowerRenameInterfaces.h) (flags), [Helpers.cpp](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/powerrename/lib/Helpers.cpp) (case transforms and the title-case minor-word list), [Enumerating.cpp](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/powerrename/lib/Enumerating.cpp) (`${start=,increment=,padding=}`), [PowerRenameRegExTests.cpp](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/powerrename/unittests/PowerRenameRegExTests.cpp). Behavior was reimplemented from reading; no upstream source was copied. The 16 title-case minor words are a factual list taken from `Helpers.cpp`.
 
@@ -27,4 +33,4 @@
 
 **Residual risks.** A window remains between the per-item identity check and each rename (no `renameat` with directory handles yet). Case-folding is the upper-then-lower approximation of Unicode full folding; it over-reports rather than under-reports collisions. Linux execution paths are compiled only on macOS hosts so far.
 
-**Tests.** `cargo test -p ldu-core rename`: deterministic preview, enumeration, literal vs regex, title case, invalid names and patterns, Unicode/case collisions, swap and case-only execution, stale plans, cancellation rollback, a target created between phases, crash recovery from a hand-built journal, corrupt journal, symlinks and nested items, limits, a 1,000-file preview budget and a 300-case property test. The native WKWebView smoke renames real files through the app.
+**Tests.** `cargo test -p forgetoys-core rename`: deterministic preview, enumeration, literal vs regex, title case, invalid names and patterns, Unicode/case collisions, swap and case-only execution, stale plans, cancellation rollback, a target created between phases, crash recovery from a hand-built journal, corrupt journal, symlinks and nested items, limits, a 1,000-file preview budget and a 300-case property test. The native WKWebView smoke renames real files through the app.

@@ -1,6 +1,12 @@
 # Awake
 
-**Strategy.** `ldu_core::awake` owns the request state machine (off, timed 1–1,440 minutes, indefinite; optional display) and the lease lifetime; the host supplies a platform lease and a timer thread that exists only while a timed request is active. macOS: `IOPMAssertionCreateWithName` with `PreventUserIdleSystemSleep`, or `PreventUserIdleDisplaySleep` when the display should stay on (public IOKit). Linux: XDG Desktop Portal `Inhibit` (flags suspend, plus idle for the display), released by closing the portal request.
+## Use the utility
+
+Open **Awake** and choose **For a set time** or **Until turned off**. Select **Keep the display on** only if you need the screen to stay lit. Start the session and check the displayed status. Use **Turn off** to release it at any time. Quitting the app also releases it. If the OS declines the request, check Diagnostics for capability availability.
+
+## Implementation and verification
+
+**Strategy.** `forgetoys_core::awake` owns the request state machine (off, timed 1–1,440 minutes, indefinite; optional display) and the lease lifetime; the host supplies a platform lease and a timer thread that exists only while a timed request is active. macOS: `IOPMAssertionCreateWithName` with `PreventUserIdleSystemSleep`, or `PreventUserIdleDisplaySleep` when the display should stay on (public IOKit). Linux: XDG Desktop Portal `Inhibit` (flags suspend, plus idle for the display), released by closing the portal request.
 
 **Upstream references.** [Awake Manager.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/awake/Awake/Core/Manager.cs) and [Program.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/awake/Awake/Program.cs): indefinite, timed, until-a-time and keep-screen-on modes over `SetThreadExecutionState`. Reimplemented on the native power APIs; "until a time" is expressed as a timed request.
 

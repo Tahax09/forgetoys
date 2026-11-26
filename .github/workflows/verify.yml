@@ -9,6 +9,9 @@ permissions:
 
 jobs:
   build:
+    defaults:
+      run:
+        shell: bash
     name: ${{ matrix.target }} build and tests
     strategy:
       fail-fast: false
@@ -23,8 +26,12 @@ jobs:
           - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
     runs-on: ${{ matrix.runner }}
+    env:
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
@@ -44,12 +51,15 @@ jobs:
           dpkg-query -W libwebkit2gtk-4.1-dev libgtk-3-dev
           echo 'Linux output is verification-only. Production packaging is blocked.'
       - name: Verify and build frontend
+        id: frontend
         working-directory: apps/desktop
         run: |
           npm ci --ignore-scripts
           npm run lint
           npm test
           npm run build
+      - name: Check branding assets and platform exports
+        run: python3 scripts/check-branding.py --application
       - name: Visual regression, accessibility and keyboard (Playwright)
         working-directory: apps/desktop
         shell: bash
@@ -62,38 +72,67 @@ jobs:
             npx playwright install --with-deps chromium webkit
             npx playwright test --ignore-snapshots
           fi
-      - name: Keep Playwright failure traces
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: playwright-traces-${{ matrix.target }}
-          path: apps/desktop/test-results/
-          if-no-files-found: ignore
       - name: Verify Rust workspace
+        id: rust
+        if: ${{ !cancelled() && steps.frontend.outcome == 'success' }}
         run: |
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
           cargo test --workspace --locked
           cargo build --workspace --release --locked
       - name: Real WebView smoke (macOS)
-        if: runner.os == 'macOS'
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.rust.outcome == 'success' }}
         run: |
-          cargo build -p ldu-desktop --release --locked --features measurement
-          python3 scripts/verify-macos-webview.py target/release/ldu-desktop
+          cargo build -p forgetoys-desktop --release --locked --features measurement
+          mkdir -p artifacts/verification
+          python3 scripts/verify-macos-webview.py target/release/forgetoys 2>&1 | tee artifacts/verification/webview.log
       - name: Real WebKitGTK smoke under Xvfb (X11, no desktop session)
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.rust.outcome == 'success' }}
         run: |
           sudo apt-get install -y xvfb xauth dbus-x11
-          cargo build -p ldu-desktop --release --locked --features measurement
+          cargo build -p forgetoys-desktop --release --locked --features measurement
           export XDG_SESSION_TYPE=x11 NO_AT_BRIDGE=1
-          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" python3 scripts/verify-macos-webview.py target/release/ldu-desktop
+          mkdir -p artifacts/verification
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" python3 scripts/verify-macos-webview.py target/release/forgetoys 2>&1 | tee artifacts/verification/webview.log
+      - name: Inspect unsigned macOS verification bundle
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.rust.outcome == 'success' }}
+        run: |
+          mkdir -p artifacts/verification
+          (cd apps/desktop && npm run tauri -- build --bundles app --ci --no-sign -- --locked) 2>&1 | tee artifacts/verification/bundle.log
+          python3 scripts/verify-macos-bundle.py target/release/bundle/macos/ForgeToys.app "$(uname -m)" | tee artifacts/verification/bundle-sha256.txt
+      - name: Keep verification logs and failure traces
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verification-${{ matrix.target }}
+          path: |
+            artifacts/verification/
+            apps/desktop/test-results/
+            apps/desktop/test-failure-log/
+          if-no-files-found: ignore
+          retention-days: 21
+
+  repository:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check local links and Markdown structure
+        run: python3 scripts/check-repository.py
+      - name: Parse workflow and issue template YAML
+        run: ruby -r yaml -e 'ARGV.each { |path| abort(path) unless YAML.safe_load_file(path).is_a?(Hash) }' .github/workflows/*.yml .github/ISSUE_TEMPLATE/*.yml
 
   security:
+    defaults:
+      run:
+        shell: bash
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
@@ -108,10 +147,15 @@ jobs:
           test -n "$tool"
           dirname "$tool" >> "$GITHUB_PATH"
       - name: Scan dependencies and secrets and generate SPDX
-        run: bash scripts/security-checks.sh
+        run: |
+          mkdir -p artifacts/verification
+          bash scripts/security-checks.sh 2>&1 | tee artifacts/verification/security.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: source-spdx
-          path: artifacts/source.spdx.json
+          name: security-evidence
+          path: |
+            artifacts/source.spdx.json
+            artifacts/verification/security.log
           if-no-files-found: error
+          retention-days: 21

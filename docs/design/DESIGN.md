@@ -98,3 +98,7 @@ The suite now runs both presentations (120 tests per run; 54 baselines per engin
 Limitations: automated contrast checks cover rendered combinations only; no VoiceOver or Orca pass yet; Linux visual baselines and distro WebKitGTK screenshots are not recorded; screenshot comparison against a running upstream Windows build was not possible (no Windows environment), so fidelity was checked against XAML metrics and the WinUI theme resources.
 
 Native captures (macOS 27.2.1, Retina 2×, own-window capture from the measurement build): [light](native/dashboard-light.png), [dark](native/dashboard-dark.png), [scrolled, inactive window](native/color-picker-scrolled-inactive.png). The light Dashboard capture predates the separator change; the scrolled capture shows the remaining hard toolbar edge.
+
+## ForgeToys identity
+
+The ForgeToys About card and Fluent window header use the approved toolbox asset. The app uses system fonts for interface copy and retains system accents and native materials. Manrope is used for the editable and outlined editorial wordmarks. The brand token values describe identity artwork and editorial surfaces. The two application presentations retain their platform semantic tokens. [Brand exports](../../branding/README.md) · [Actual contrast evidence](../testing/PLATFORM_MATRIX.md#forgetoys-integration--26-november-2026)

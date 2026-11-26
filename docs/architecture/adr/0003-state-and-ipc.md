@@ -9,3 +9,7 @@
 **Alternatives considered** · A separate daemon and shared database would add startup, concurrent migration, binding/authentication and packaging costs. A raw filesystem API in the webview would give content excessive access.
 
 **Consequences** · One process keeps MVP lifecycle simple. Define audit-safe error codes, bounded queues and fixture-driven tests. Recovery state stays local so failed file mutations can be reconciled.
+
+### ForgeToys identity transition
+
+The project changed its package identity to `io.github.tahax09.forgetoys`. The host keeps the identity import separate from schema decoding and takes the settings locks for both identities before importing known files. It publishes copies atomically without replacing differing files and records a marker only after all copies succeed. Stable utility IDs, IPC labels, and schema migrations apply to data from either identity. [Upgrade procedure](../../DEVELOPMENT.md#upgrade-from-local-desktop-utilities)

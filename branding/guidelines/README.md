@@ -1,5 +1,7 @@
 # ForgeToys brand guidelines
 
+This is the supplied design reference. See the [current asset guide](../README.md) for final exports and verification status.
+
 Small tools. Powerful workflows.
 
 Use the approved open-toolbox master unchanged. Solid fills only; no gradients, shadows or simulated depth. Keep clear space at least 10% of mark width. Recommended full mark minimum 48 px; below that use small or monochrome variant, subject to native visual QA.

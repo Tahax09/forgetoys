@@ -1,4 +1,4 @@
-# Utility implementation policy
+# Utility guides and implementation records
 
 Applies to Stage 2 and every later utility. Upstream pin: Microsoft PowerToys [v0.102.3101 at `e84973c`](https://github.com/microsoft/PowerToys/tree/e84973c4f3724eeedd34d836559dac32734c3e22) (MIT).
 

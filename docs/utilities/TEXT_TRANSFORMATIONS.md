@@ -1,6 +1,12 @@
 # Text Transformations
 
-**Strategy.** `ldu_core::text`: pure, bounded, deterministic functions on text the user types or pastes into the page. No clipboard access in Stage 2 (explicit clipboard integration is Stage 3). No new dependency: Unicode default case mappings come from the Rust standard library; JSON is validated by `serde_json` (already a dependency) and re-indented token by token.
+## Use the utility
+
+Open **Text Transformations** and type or paste plain text into the input. Choose the transform, inspect the output, then select and copy the result through the OS. Paste disposable examples when testing. Invalid JSON and inputs above the tool limit display errors.
+
+## Implementation and verification
+
+**Strategy.** `forgetoys_core::text`: pure, bounded, deterministic functions on text the user types or pastes into the page. No clipboard access in Stage 2 (explicit clipboard integration is Stage 3). No new dependency: Unicode default case mappings come from the Rust standard library; JSON is validated by `serde_json` (already a dependency) and re-indented token by token.
 
 **Upstream references.** Advanced Paste's non-AI transforms ([HeadlessTransformFormat.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/AdvancedPaste/AdvancedPaste.Core/HeadlessTransformFormat.cs), [JsonConverter.cs](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/AdvancedPaste/AdvancedPaste.Core/JsonConverter.cs)) and PowerRename case rules ([Helpers.cpp](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/powerrename/lib/Helpers.cpp)). Upstream relies on the clipboard, AI services and Windows converters; those parts are out of scope.
 
