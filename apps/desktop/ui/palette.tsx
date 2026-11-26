@@ -35,6 +35,10 @@ export function Palette({ bridge }: { bridge: PaletteBridge }) {
     search("");
     input.current?.focus();
     const api = {
+      // Called before the window hides: no focused field means no caret repaint while hidden.
+      sleep: () => {
+        input.current?.blur();
+      },
       reset: () => {
         setQuery("");
         setStatus("");

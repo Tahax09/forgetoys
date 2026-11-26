@@ -158,7 +158,7 @@ mod imp {
 mod imp {
     use super::*;
     use gio::prelude::*;
-    use std::{collections::HashSet, path::Path, sync::Mutex};
+    use std::{collections::HashSet, path::Path};
 
     const DESKTOP_FILES: usize = 5_000;
 
@@ -332,83 +332,17 @@ mod imp {
         Box::new(PortalInhibit)
     }
 
-    static PICK: Mutex<Option<SampleDone>> = Mutex::new(None);
-
-    /// XDG Screenshot.PickColor: the portal shows its own picker and asks for consent.
+    /// XDG Screenshot.PickColor through the shared portal client.
     pub fn sample_color(done: SampleDone) {
-        let Ok(mut slot) = PICK.lock() else {
-            return done(None);
-        };
-        if slot.is_some() {
-            drop(slot);
-            return done(None);
-        }
-        let Some(connection) = session() else {
-            drop(slot);
-            return done(None);
-        };
-        *slot = Some(done);
-        drop(slot);
-        let finish = |sample: Option<Sample>| {
-            if let Some(done) = PICK.lock().ok().and_then(|mut s| s.take()) {
-                done(sample);
-            }
-        };
-        let args = glib::Variant::tuple_from_iter([
-            "".to_variant(),
-            options(&[("handle_token", token().to_variant())]),
-        ]);
-        let reply = connection.call_sync(
-            Some(PORTAL),
-            PATH,
-            "org.freedesktop.portal.Screenshot",
-            "PickColor",
-            Some(&args),
-            None,
-            gio::DBusCallFlags::NONE,
-            5_000,
-            None::<&gio::Cancellable>,
-        );
-        let Some(handle) = reply
-            .ok()
-            .and_then(|r| r.child_value(0).str().map(str::to_owned))
-        else {
-            return finish(None);
-        };
-        let subscription: std::sync::Arc<Mutex<Option<gio::SignalSubscriptionId>>> =
-            Default::default();
-        let slot_for_handler = subscription.clone();
-        let conn_for_handler = connection.clone();
-        let id = connection.signal_subscribe(
-            Some(PORTAL),
-            Some("org.freedesktop.portal.Request"),
-            Some("Response"),
-            Some(&handle),
-            None,
-            gio::DBusSignalFlags::NO_MATCH_RULE,
-            move |_, _, _, _, _, parameters| {
-                let response = parameters.child_value(0).get::<u32>().unwrap_or(2);
-                let color = (response == 0)
-                    .then(|| {
-                        glib::VariantDict::new(Some(&parameters.child_value(1)))
-                            .lookup_value("color", None)
-                    })
-                    .flatten()
-                    .and_then(|v| v.get::<(f64, f64, f64)>());
-                finish(color.map(|(r, g, b)| Sample {
-                    r,
-                    g,
-                    b,
-                    alpha: 1.0,
-                    outside_srgb: false,
-                }));
-                if let Some(id) = slot_for_handler.lock().ok().and_then(|mut s| s.take()) {
-                    conn_for_handler.signal_unsubscribe(id);
-                }
-            },
-        );
-        let stored = subscription.lock().map(|mut slot| *slot = Some(id));
-        drop(stored);
+        crate::portal::pick_color(Box::new(move |color| {
+            done(color.map(|(r, g, b)| Sample {
+                r,
+                g,
+                b,
+                alpha: 1.0,
+                outside_srgb: false,
+            }))
+        }));
     }
 }
 

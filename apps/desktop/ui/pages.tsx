@@ -249,7 +249,7 @@ export function UtilityPage({ snapshot, heading, busy, platform, setUtility, uti
             onChange={(on) => setUtility(utility.id, on)} />
         </SettingsCard>
       </SettingsGroup>
-      {Tool && enabled && <Tool bridge={bridge} mac={platform === "mac"} announce={announce} snapshot={snapshot} platform={platform} update={update} />}
+      {Tool && enabled && <Tool bridge={bridge} mac={platform === "mac"} filePanel={snapshot.file_panel} announce={announce} snapshot={snapshot} platform={platform} update={update} />}
       {Tool && !enabled && (
         <div className="mt-2">
           <InfoBar title={`Turn on ${utility.name} to use it`}>It runs only when you use it. Nothing runs in the background.</InfoBar>

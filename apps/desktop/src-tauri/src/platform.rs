@@ -236,6 +236,36 @@ impl Paths {
     }
 }
 
+/// Linux: replaces portal-dependent capability rows with what the session's XDG Desktop Portal
+/// actually advertises (fail closed when an interface is missing). Returns the probe.
+#[cfg(target_os = "linux")]
+pub fn apply_portals(
+    capabilities: &mut [CapabilityStatus],
+    session: Session,
+    available: crate::portal::Available,
+) -> crate::portal::Available {
+    use C::*;
+    use S::*;
+    if !matches!(session, Session::X11 | Session::Wayland) {
+        return available;
+    }
+    for status in capabilities.iter_mut() {
+        let (state, detail) = match status.capability {
+            ColorSampling if available.pick_color => (Available, "XDG Desktop Portal PickColor; the desktop shows its picker and asks for consent. Not yet verified on a Linux desktop."),
+            ColorSampling => (Unsupported, "The desktop does not offer the PickColor portal. Enter colors manually."),
+            GlobalShortcut if session == Session::Wayland && available.global_shortcuts => (Available, "XDG GlobalShortcuts portal; the desktop confirms each shortcut. Not yet verified on a Linux desktop."),
+            GlobalShortcut if session == Session::Wayland => (Unsupported, "The desktop does not offer the GlobalShortcuts portal. Use the dashboard instead."),
+            IdleInhibit if available.inhibit => (Available, "XDG Desktop Portal Inhibit. Not yet verified on a Linux desktop."),
+            IdleInhibit => (Unsupported, "The desktop does not offer the Inhibit portal."),
+            SelectedFiles if available.file_chooser => (Available, "Drop files on the window or choose them with the desktop's file chooser."),
+            _ => continue,
+        };
+        status.state = state;
+        status.detail = detail;
+    }
+    available
+}
+
 /// File selection is a user gesture: a drop on the dashboard window, or the native file panel
 /// on macOS. Paths stay in the host; the page sees names and counts only.
 #[cfg(target_os = "macos")]

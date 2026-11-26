@@ -16,6 +16,49 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub const PALETTE: &str = "palette";
 const REFRESH: Duration = Duration::from_secs(30);
+/// A hidden palette keeps its WebView for fast reopening, then releases it (and its WebKit
+/// processes) after this long without use.
+pub const RELEASE_AFTER: Duration = Duration::from_secs(120);
+
+/// Incremented on every show; a pending release only fires if no show happened since.
+static SHOWS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn release_later(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+    let generation = SHOWS.load(Ordering::Acquire);
+    let app = app.clone();
+    let _ = std::thread::Builder::new()
+        .name("ldu-palette-release".into())
+        .spawn(move || {
+            std::thread::sleep(release_delay());
+            if SHOWS.load(Ordering::Acquire) != generation {
+                return;
+            }
+            let main = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if let Some(window) = main.get_webview_window(PALETTE) {
+                    if !window.is_visible().unwrap_or(true)
+                        && SHOWS.load(Ordering::Acquire) == generation
+                    {
+                        let _ = window.destroy();
+                        #[cfg(feature = "measurement")]
+                        println!("ldu palette released");
+                    }
+                }
+            });
+        });
+}
+
+fn release_delay() -> Duration {
+    #[cfg(feature = "measurement")]
+    if let Some(seconds) = std::env::var("LDU_MEASURE_PALETTE_RELEASE")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        return Duration::from_secs(seconds.clamp(1, 600));
+    }
+    RELEASE_AFTER
+}
 
 #[derive(Default)]
 pub struct Palette {
@@ -161,6 +204,7 @@ impl Palette {
 
 /// Shows the palette, creating its window on first use. Main thread.
 pub fn show(app: &AppHandle) -> tauri::Result<()> {
+    SHOWS.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     if let Some(window) = app.get_webview_window(PALETTE) {
         window.show()?;
         window.set_focus()?;
@@ -181,10 +225,13 @@ pub fn show(app: &AppHandle) -> tauri::Result<()> {
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
         .build()?;
     let hide = window.clone();
+    let owner = app.clone();
     window.on_window_event(move |event| {
         // Like other launchers, the palette goes away when it loses focus.
         if let tauri::WindowEvent::Focused(false) = event {
+            let _ = hide.eval("window.__lduPalette?.sleep()");
             let _ = hide.hide();
+            release_later(&owner);
         }
     });
     Ok(())
@@ -192,7 +239,10 @@ pub fn show(app: &AppHandle) -> tauri::Result<()> {
 
 pub fn hide(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(PALETTE) {
+        // Blur the search field first so the hidden page does not keep repainting its caret.
+        let _ = window.eval("window.__lduPalette?.sleep()");
         let _ = window.hide();
+        release_later(app);
     }
 }
 

@@ -34,6 +34,8 @@ import type { Chord, Platform } from "./platform";
 interface ToolProps {
   bridge: DesktopBridge;
   mac: boolean;
+  /** A native file chooser is available (macOS panel or the Linux FileChooser portal). */
+  filePanel: boolean;
   announce: (message: string) => void;
 }
 
@@ -160,20 +162,20 @@ function useSelection(bridge: DesktopBridge, target: FileTarget) {
   return { selection, refresh };
 }
 
-function FilesCard({ bridge, target, mac, selection, refresh, noun, busy }: {
-  bridge: DesktopBridge; target: FileTarget; mac: boolean; selection: SelectionSummary; refresh: () => void;
+function FilesCard({ bridge, target, canChoose, selection, refresh, noun, busy }: {
+  bridge: DesktopBridge; target: FileTarget; canChoose: boolean; selection: SelectionSummary; refresh: () => void;
   noun: string; busy: boolean;
 }) {
   const id = useId();
   const count = selection.count;
   const description = count === 0
-    ? `Drop ${noun} on this window${mac ? " or choose them" : ""}.`
+    ? `Drop ${noun} on this window${canChoose ? " or choose them" : ""}.`
     : `${count} ${count === 1 ? "item" : "items"} selected${selection.skipped ? ` · ${selection.skipped} could not be read` : ""}. Drop more to replace the selection.`;
   return (
     <SettingsGroup header="Files">
       <SettingsCard icon="folder-regular" headerId={id} header={count === 0 ? "No files selected" : "Selected files"} description={description}>
         <div className="tool-actions">
-          {mac && <button type="button" className="btn" disabled={busy} onClick={() => void bridge.chooseFiles(target).catch(() => undefined)}>Choose…</button>}
+          {canChoose && <button type="button" className="btn" disabled={busy} onClick={() => void bridge.chooseFiles(target).catch(() => undefined)}>Choose…</button>}
           <button type="button" className="btn" disabled={busy || count === 0}
             onClick={() => void bridge.clearSelection(target).then(refresh).catch(() => undefined)}>Clear</button>
         </div>
@@ -224,7 +226,7 @@ const renameErrors: Record<string, string> = {
   "rename:too-many-items": "Select at most 10,000 items.",
 };
 
-export function BatchRenameTool({ bridge, mac, announce }: ToolProps) {
+export function BatchRenameTool({ bridge, filePanel, announce }: ToolProps) {
   const { selection, refresh } = useSelection(bridge, "batch-rename");
   const [options, setOptions] = useState(defaultRename);
   const [preview, setPreview] = useState<RenamePreview>();
@@ -294,7 +296,7 @@ export function BatchRenameTool({ bridge, mac, announce }: ToolProps) {
           </span>
         </InfoBar>
       )}
-      <FilesCard bridge={bridge} target="batch-rename" mac={mac} selection={selection} refresh={refresh} noun="files and folders" busy={running} />
+      <FilesCard bridge={bridge} target="batch-rename" canChoose={filePanel} selection={selection} refresh={refresh} noun="files and folders" busy={running} />
       <SettingsGroup header="Rename">
         <TextField label="Search for" value={options.search} onChange={set("search")} mono />
         <TextField label="Replace with" value={options.replace} onChange={set("replace")} mono
@@ -378,7 +380,7 @@ const failureNames: Record<ResizeFailure, string> = {
   cancelled: "Cancelled",
 };
 
-export function ImageResizerTool({ bridge, mac, announce }: ToolProps) {
+export function ImageResizerTool({ bridge, filePanel, announce }: ToolProps) {
   const { selection, refresh } = useSelection(bridge, "image-resizer");
   const [preset, setPreset] = useState<Preset>("Medium");
   const [options, setOptions] = useState<ResizeOptions>({
@@ -428,7 +430,7 @@ export function ImageResizerTool({ bridge, mac, announce }: ToolProps) {
   const failed = progress?.results.filter((r) => r.failure && r.failure !== "cancelled") ?? [];
   return (
     <>
-      <FilesCard bridge={bridge} target="image-resizer" mac={mac} selection={selection} refresh={refresh} noun="JPEG and PNG pictures" busy={running} />
+      <FilesCard bridge={bridge} target="image-resizer" canChoose={filePanel} selection={selection} refresh={refresh} noun="JPEG and PNG pictures" busy={running} />
       <SettingsGroup header="Size">
         <ChoiceCard header="Size" value={preset} onChange={choosePreset} options={[
           ...presets.map((p) => ({ value: p.value, label: `${p.value} · ${p.width} × ${p.height}` })),
@@ -510,6 +512,7 @@ function ShortcutCard({ snapshot, platform, bridge, update, action, header }: Se
   const chord = status?.chord ? { modifiers: status.chord.modifiers, key: status.chord.key } : undefined;
   const stateText = !available ? capabilityStatus(snapshot, "global-shortcut").detail
     : status?.state === "conflict" ? "The system refused this shortcut; another app may be using it. Choose another."
+      : status?.state === "pending" ? "Waiting for the desktop to confirm this shortcut."
       : status?.state === "active" ? "Works in every app while this utility is on."
         : setting.mode === "off" ? "Turned off." : "Registered when the utility is on.";
   return (
@@ -752,7 +755,7 @@ export function ColorPickerTool({ snapshot, bridge, announce, update }: Settings
         )}
       </SettingsGroup>
       <SettingsGroup header="Shortcut">
-        <ShortcutCard snapshot={snapshot} platform={platformOf(snapshot)} bridge={bridge} update={update} announce={announce} mac={platformOf(snapshot) === "mac"}
+        <ShortcutCard snapshot={snapshot} platform={platformOf(snapshot)} bridge={bridge} update={update} announce={announce} mac={platformOf(snapshot) === "mac"} filePanel={snapshot.file_panel}
           action="color-picker" header="Pick a color" />
       </SettingsGroup>
     </>

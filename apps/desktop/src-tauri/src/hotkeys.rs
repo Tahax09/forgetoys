@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Global shortcuts through `global-hotkey` (Carbon hot keys on macOS, an X11 key grab on X11).
 //! Shortcuts are registered only for enabled utilities on sessions where the GlobalShortcut
-//! capability is available; on Wayland nothing is registered (no XWayland fallback). The
-//! manager exists only while at least one shortcut is registered.
+//! capability is available. On Wayland the XDG GlobalShortcuts portal is used when the desktop
+//! offers it (the desktop confirms each binding); otherwise nothing is registered (never an
+//! XWayland key grab). The manager or portal session exists only while something is bound.
 
 use global_hotkey::{
     hotkey::{Code, HotKey, Modifiers},
@@ -21,6 +22,9 @@ pub enum State {
     Inactive,
     /// The system refused the chord; another application probably owns it.
     Conflict,
+    /// Waiting for the desktop (GlobalShortcuts portal) to confirm the binding.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Pending,
     /// Global shortcuts are not available in this session.
     Unsupported,
 }
@@ -43,6 +47,20 @@ pub struct Hotkeys {
     manager: Option<GlobalHotKeyManager>,
     registered: Vec<(Action, HotKey)>,
     pub status: BTreeMap<Action, Status>,
+    app: Option<tauri::AppHandle>,
+    /// Wayland session whose desktop offers the GlobalShortcuts portal.
+    #[cfg(target_os = "linux")]
+    use_portal: bool,
+    #[cfg(target_os = "linux")]
+    portal: Option<crate::portal::ShortcutSession>,
+}
+
+#[cfg(target_os = "linux")]
+fn action_id(action: Action) -> &'static str {
+    match action {
+        Action::CommandPalette => "command-palette",
+        Action::ColorPicker => "color-picker",
+    }
 }
 
 fn code(key: &str) -> Option<Code> {
@@ -82,8 +100,25 @@ pub fn hotkey(chord: &Chord) -> Option<HotKey> {
 }
 
 impl Hotkeys {
+    pub fn new(#[cfg(target_os = "linux")] use_portal: bool) -> Self {
+        Self {
+            #[cfg(target_os = "linux")]
+            use_portal,
+            ..Self::default()
+        }
+    }
+
+    /// The app handle used to deliver portal results and activations.
+    pub fn attach(&mut self, app: tauri::AppHandle) {
+        self.app = Some(app);
+    }
+
     /// Re-registers the wanted shortcuts. Main thread only (the macOS manager requires it).
     pub fn sync(&mut self, wanted: &[Wanted], supported: bool) {
+        #[cfg(target_os = "linux")]
+        if self.use_portal {
+            return self.sync_portal(wanted, supported);
+        }
         if let Some(manager) = &self.manager {
             for (_, key) in self.registered.drain(..) {
                 let _ = manager.unregister(key);
@@ -126,6 +161,89 @@ impl Hotkeys {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    fn sync_portal(&mut self, wanted: &[Wanted], supported: bool) {
+        use tauri::Manager;
+        // Closing the previous session removes its bindings.
+        self.portal = None;
+        self.status.clear();
+        let mut bind = Vec::new();
+        for item in wanted {
+            let state = match (&item.chord, supported && item.enabled) {
+                (_, false) if !supported => State::Unsupported,
+                (Some(chord), true) => {
+                    let description = match item.action {
+                        Action::CommandPalette => "Open the Command Palette",
+                        Action::ColorPicker => "Pick a color",
+                    };
+                    bind.push((
+                        action_id(item.action).to_owned(),
+                        description.to_owned(),
+                        chord.clone(),
+                    ));
+                    State::Pending
+                }
+                _ => State::Inactive,
+            };
+            self.status.insert(
+                item.action,
+                Status {
+                    action: item.action,
+                    chord: item.chord.clone(),
+                    state,
+                },
+            );
+        }
+        let Some(app) = self.app.clone() else { return };
+        if bind.is_empty() {
+            return;
+        }
+        let actions: Vec<Action> = wanted
+            .iter()
+            .filter(|w| w.enabled && w.chord.is_some())
+            .map(|w| w.action)
+            .collect();
+        let bound_app = app.clone();
+        let bound = std::sync::Arc::new(move |ids: Vec<String>| {
+            let app = bound_app.clone();
+            let actions = actions.clone();
+            let _ = bound_app.run_on_main_thread(move || {
+                if let Ok(mut state) = app.state::<std::sync::Mutex<crate::AppState>>().lock() {
+                    for action in &actions {
+                        if let Some(status) = state.hotkeys.status.get_mut(action) {
+                            if status.state == State::Pending {
+                                status.state = if ids.iter().any(|id| id == action_id(*action)) {
+                                    State::Active
+                                } else {
+                                    State::Conflict
+                                };
+                            }
+                        }
+                    }
+                }
+            });
+        });
+        let activated_app = app.clone();
+        let activated = std::sync::Arc::new(move |id: String| {
+            let app = activated_app.clone();
+            let action = ldu_core::shortcut::ACTIONS
+                .iter()
+                .copied()
+                .find(|a| action_id(*a) == id);
+            if let Some(action) = action {
+                let _ = activated_app.run_on_main_thread(move || crate::on_action(&app, action));
+            }
+        });
+        self.portal = crate::portal::bind_shortcuts(bind, bound, activated);
+        if self.portal.is_none() {
+            for status in self.status.values_mut() {
+                if status.state == State::Pending {
+                    status.state = State::Conflict;
+                }
+            }
+        }
+    }
+
     pub fn action_for(&self, id: u32) -> Option<Action> {
         self.registered
             .iter()
@@ -136,6 +254,10 @@ impl Hotkeys {
     pub fn shutdown(&mut self) {
         self.sync(&[], false);
         self.manager = None;
+        #[cfg(target_os = "linux")]
+        {
+            self.portal = None;
+        }
     }
 }
 

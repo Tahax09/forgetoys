@@ -10,6 +10,8 @@ mod native;
 mod native_shell;
 mod palette;
 mod platform;
+#[cfg(target_os = "linux")]
+mod portal;
 mod work;
 
 use ldu_core::{
@@ -45,6 +47,7 @@ struct AppState {
     palette: palette::Palette,
     awake: awake_service::AwakeService,
     route_request: Option<RouteRequest>,
+    file_panel: bool,
 }
 
 /// A page the dashboard should show when it next loads (from the palette or a shortcut).
@@ -142,6 +145,8 @@ pub struct Snapshot {
     menu_bar_active: bool,
     logging_active: bool,
     shortcuts: Vec<hotkeys::Status>,
+    /// A native file chooser is available (NSOpenPanel, or the XDG FileChooser portal).
+    file_panel: bool,
 }
 
 impl AppState {
@@ -159,7 +164,10 @@ impl AppState {
             status: LoadStatus::ReadOnlyStorageError,
         });
         let session = Session::current();
-        let capabilities = session.capabilities();
+        #[allow(unused_mut)]
+        let mut capabilities = session.capabilities();
+        #[cfg(target_os = "linux")]
+        let portals = platform::apply_portals(&mut capabilities, session, portal::probe());
         let mut runtime = Runtime::with_factories(factories());
         for status in &capabilities {
             runtime.set_capability(status.capability, status.state);
@@ -177,10 +185,19 @@ impl AppState {
             menu_bar_active: false,
             paths,
             work: work::Work::default(),
-            hotkeys: hotkeys::Hotkeys::default(),
+            hotkeys: hotkeys::Hotkeys::new(
+                #[cfg(target_os = "linux")]
+                (session == Session::Wayland && portals.global_shortcuts),
+            ),
             palette: palette::Palette::default(),
             awake: awake_service::AwakeService::new(native::awake_backend()),
             route_request: None,
+            #[cfg(target_os = "macos")]
+            file_panel: true,
+            #[cfg(target_os = "linux")]
+            file_panel: portals.file_chooser,
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+            file_panel: false,
         };
         state.record(Event::Started);
         if state.loaded.status == LoadStatus::Recovered {
@@ -205,6 +222,7 @@ impl AppState {
             menu_bar_active: self.menu_bar_active,
             logging_active: self.log.is_some(),
             shortcuts: self.hotkeys.status.values().cloned().collect(),
+            file_panel: self.file_panel,
         }
     }
 
@@ -447,12 +465,18 @@ fn on_hotkey(app: &AppHandle, id: u32) {
         .lock()
         .ok()
         .and_then(|state| state.hotkeys.action_for(id));
+    if let Some(action) = action {
+        on_action(app, action);
+    }
+}
+
+/// Runs a shortcut action (from a hot key or the GlobalShortcuts portal). Main thread.
+pub fn on_action(app: &AppHandle, action: ldu_core::shortcut::Action) {
     match action {
-        Some(ldu_core::shortcut::Action::CommandPalette) => {
+        ldu_core::shortcut::Action::CommandPalette => {
             let _ = open_palette(app);
         }
-        Some(ldu_core::shortcut::Action::ColorPicker) => show_route(app, "color-picker", true),
-        None => {}
+        ldu_core::shortcut::Action::ColorPicker => show_route(app, "color-picker", true),
     }
 }
 
@@ -460,7 +484,25 @@ fn on_hotkey(app: &AppHandle, id: u32) {
 pub fn choose_files(window: &tauri::WebviewWindow, target: work::DropTarget) -> bool {
     #[cfg(target_os = "macos")]
     return native_shell::choose_files(window, target);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        // XDG FileChooser portal: the desktop shows its own dialog.
+        let app = window.app_handle().clone();
+        let folders = target == work::DropTarget::BatchRename;
+        portal::open_files(
+            folders,
+            Box::new(move |paths| {
+                if !paths.is_empty() {
+                    let handle = app.clone();
+                    let _ = app.run_on_main_thread(move || {
+                        let _ = receive_files(&handle, Some(target), paths);
+                    });
+                }
+            }),
+        );
+        true
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let _ = (window, target);
         false
@@ -586,6 +628,7 @@ fn main() {
             let paths = measure::paths().or(paths);
             let mut state = AppState::start(paths);
             state.update_menu_bar(app.handle());
+            state.hotkeys.attach(app.handle().clone());
             let hotkey_app = app.handle().clone();
             global_hotkey::GlobalHotKeyEvent::set_event_handler(Some(
                 move |event: global_hotkey::GlobalHotKeyEvent| {

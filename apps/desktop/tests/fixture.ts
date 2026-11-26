@@ -18,6 +18,8 @@ export interface FixtureOptions {
   nativeChrome?: boolean;
   /** Turn on the ready utilities and give them sample selections. */
   tools?: boolean;
+  /** Wayland desktop that offers the GlobalShortcuts portal (bindings await confirmation). */
+  portal?: boolean;
 }
 
 const sampleNames = ["IMG_0001.JPG", "IMG_0002.JPG", "holiday notes.txt", "Report (final).docx"];
@@ -32,7 +34,9 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       : { capability: "color-sampling", state: "available", detail: "XDG Desktop Portal PickColor; the desktop asks for consent. Not yet verified on a Linux desktop." },
     session === "mac-os"
       ? { capability: "global-shortcut", state: "available", detail: "System hot keys; no permission needed. Other apps' shortcuts cannot be detected." }
-      : { capability: "global-shortcut", state: "unsupported", detail: "Wayland needs the GlobalShortcuts portal, which is not supported yet. Use the dashboard instead." },
+      : options.portal
+        ? { capability: "global-shortcut", state: "available", detail: "XDG GlobalShortcuts portal; the desktop confirms each shortcut. Not yet verified on a Linux desktop." }
+        : { capability: "global-shortcut", state: "unsupported", detail: "Wayland needs the GlobalShortcuts portal, which is not supported yet. Use the dashboard instead." },
     { capability: "app-catalog", state: "available", detail: "Applications folders, launched with Launch Services. Listed when the palette opens; nothing is indexed in the background." },
     session === "mac-os"
       ? { capability: "menu-bar", state: "available", detail: "An optional macOS menu bar item is available." }
@@ -72,9 +76,10 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
     version: "0.1.0",
     menu_bar_active: false,
     logging_active: true,
+    file_panel: session === "mac-os" || !!options.portal,
     shortcuts: [
       { action: "command-palette", chord: session === "mac-os" ? { modifiers: ["Meta", "Shift"], key: "Space" } : { modifiers: ["Alt"], key: "Space" },
-        state: session !== "mac-os" ? "unsupported" : options.tools ? "active" : "inactive" },
+        state: session !== "mac-os" ? (options.portal && options.tools ? "pending" : "unsupported") : options.tools ? "active" : "inactive" },
       { action: "color-picker", chord: null, state: session === "mac-os" ? "inactive" : "unsupported" },
     ],
     utilities,

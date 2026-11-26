@@ -101,7 +101,7 @@ test("batch rename blocks collisions and reports invalid patterns", async ({ pag
   await page.getByRole("switch", { name: "Use regular expressions" }).click();
   await page.getByLabel("Search for").fill("(");
   await expect(page.getByRole("alert")).toContainText("The regular expression is not valid.");
-  // Linux offers drops only; macOS adds the native file panel button.
+  // Without a FileChooser portal Linux offers drops only; macOS adds the native file panel.
   await expect(page.getByRole("button", { name: "Choose…" })).toHaveCount(0);
 });
 
@@ -181,6 +181,17 @@ test("shortcut editor saves, reports reserved chords and restores focus", async 
   await expect(page.getByRole("img", { name: "Control + Option + K" })).toBeVisible();
   await page.getByRole("button", { name: "Turn off" }).click();
   await expect(page.getByText("Turned off.", { exact: true })).toBeVisible();
+});
+
+test("Linux with the FileChooser portal offers Choose", async ({ page }) => {
+  await open(page, "session=wayland&tools&portal&route=batch-rename");
+  await expect(page.getByRole("button", { name: "Choose…" })).toBeVisible();
+});
+
+test("Wayland with the GlobalShortcuts portal waits for the desktop to confirm", async ({ page }) => {
+  await open(page, "session=wayland&tools&portal&route=command-palette");
+  await expect(page.getByText("Waiting for the desktop to confirm this shortcut.")).toBeVisible();
+  expect(await axe(page)).toEqual([]);
 });
 
 test("Wayland reports global shortcuts as unsupported and keeps the dashboard entry", async ({ page }) => {

@@ -168,7 +168,42 @@ pub fn palette_query(seq: u64) {
     }
 }
 
+/// LDU_MEASURE_IDLE=seconds: optionally open and hide the palette once
+/// (LDU_MEASURE_IDLE_PALETTE), close the dashboard, mark the idle window, wait, then exit.
+fn idle(app: &AppHandle, seconds: u64) {
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(5));
+        if std::env::var_os("LDU_MEASURE_IDLE_PALETTE").is_some() {
+            let main = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                println!("ldu idle palette {}", crate::open_palette(&main));
+            });
+            thread::sleep(Duration::from_secs(2));
+            let main = app.clone();
+            let _ = app.run_on_main_thread(move || crate::palette::hide(&main));
+        }
+        let main = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Some(window) = main.get_webview_window(DASHBOARD) {
+                let _ = window.destroy();
+            }
+            println!("ldu idle start");
+        });
+        thread::sleep(Duration::from_secs(seconds));
+        println!("ldu idle end");
+        app.exit(0);
+    });
+}
+
 pub fn schedule(app: &AppHandle) {
+    if let Some(seconds) = std::env::var("LDU_MEASURE_IDLE")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        idle(app, seconds.clamp(10, 900));
+        return;
+    }
     if let Some(cycles) = std::env::var("LDU_MEASURE_PALETTE")
         .ok()
         .and_then(|v| v.parse::<u32>().ok())

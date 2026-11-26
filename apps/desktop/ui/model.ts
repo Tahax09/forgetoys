@@ -69,6 +69,7 @@ export interface Snapshot {
   menu_bar_active: boolean;
   logging_active: boolean;
   shortcuts: ShortcutStatus[];
+  file_panel: boolean;
 }
 
 export type ShortcutAction = "command-palette" | "color-picker";
@@ -78,7 +79,7 @@ export type ShortcutSetting = { mode: "default" } | { mode: "off" } | { mode: "c
 export interface ShortcutStatus {
   action: ShortcutAction;
   chord: HostChord | null;
-  state: "active" | "inactive" | "conflict" | "unsupported";
+  state: "active" | "inactive" | "conflict" | "unsupported" | "pending";
 }
 
 export type AwakeRequest =

@@ -23,7 +23,7 @@
 
 **Dependencies.** `regex` 1.13 (MIT OR Apache-2.0, already in the graph through `tauri-utils`), `icu_normalizer` 2.4 (Unicode-3.0, already in the graph through `url`/`idna`), `libc` 0.2 (MIT OR Apache-2.0, already in the graph). No new crate.
 
-**File selection.** A drop on the dashboard window (all platforms) or the native `NSOpenPanel` sheet (macOS). Paths stay in the host; the page sees names and counts. Linux file panel: not implemented (portal/GTK chooser pending a verified Linux environment).
+**File selection.** A drop on the dashboard window (all platforms) or the native `NSOpenPanel` sheet (macOS). Paths stay in the host; the page sees names and counts. Linux: the XDG FileChooser portal (`OpenFile`, multiple selection) when the desktop advertises it, plus drops; type-checked only, not yet run on a Linux desktop.
 
 **Residual risks.** A window remains between the per-item identity check and each rename (no `renameat` with directory handles yet). Case-folding is the upper-then-lower approximation of Unicode full folding; it over-reports rather than under-reports collisions. Linux execution paths are compiled only on macOS hosts so far.
 
