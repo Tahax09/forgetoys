@@ -24,15 +24,15 @@ check_present() {
   done
 }
 for target in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu; do
-  check_absent ldu-core "$target" tauri wry tao gtk gdk glib gio webkit2gtk global-hotkey objc2 x11rb
+  check_absent forgetoys-core "$target" tauri wry tao gtk gdk glib gio webkit2gtk global-hotkey objc2 x11rb
 done
 for target in aarch64-apple-darwin x86_64-apple-darwin; do
-  check_absent ldu-desktop "$target" gtk gdk glib gio webkit2gtk x11rb
-  check_present ldu-desktop "$target" global-hotkey
+  check_absent forgetoys-desktop "$target" gtk gdk glib gio webkit2gtk x11rb
+  check_present forgetoys-desktop "$target" global-hotkey
 done
 for target in aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu; do
-  check_absent ldu-desktop "$target" objc2-app-kit
-  check_present ldu-desktop "$target" global-hotkey gio gtk
+  check_absent forgetoys-desktop "$target" objc2-app-kit
+  check_present forgetoys-desktop "$target" global-hotkey gio gtk
 done
 [ "$fail" -eq 0 ] && echo "Dependency boundaries hold for macOS and Linux, ARM64 and x86-64."
 exit "$fail"

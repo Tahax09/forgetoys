@@ -824,7 +824,7 @@ mod tests {
     }
 
     /// Release budget: twenty 12-MP JPEGs to a 1,600 px long edge in at most 10 s.
-    /// Run with `cargo test -p ldu-core --release -- --ignored budget --nocapture` under
+    /// Run with `cargo test -p forgetoys-core --release -- --ignored budget --nocapture` under
     /// `/usr/bin/time -l` to record peak memory.
     #[test]
     #[ignore = "benchmark; run in release"]

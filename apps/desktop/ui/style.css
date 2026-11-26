@@ -236,9 +236,8 @@ button, input, select { font: inherit; color: inherit; }
 .shell { display: grid; grid-template-rows: var(--titlebar) 1fr; height: 100vh; overflow: hidden; }
 .titlebar { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, var(--size-5160)) minmax(0, 1fr); align-items: center; gap: var(--size-120); padding: 0 var(--size-120) 0 var(--size-40); }
 .brand { display: flex; align-items: center; gap: var(--size-120); min-width: 0; padding-left: var(--size-120); }
-.brand-mark { width: var(--size-160); height: var(--size-160); display: grid; grid-template-columns: 1fr 1fr; gap: var(--size-20); flex: none; }
-.brand-mark i { border-radius: var(--size-20); background: var(--accent); }
-.brand-mark i:nth-child(2), .brand-mark i:nth-child(3) { opacity: 0.55; }
+.brand-mark { width: var(--size-160); height: var(--size-160); object-fit: contain; flex: none; }
+.about-mark { display: inline-block; width: var(--size-320); height: var(--size-320); object-fit: contain; vertical-align: middle; margin-right: var(--size-40); }
 .brand-name { font-size: var(--size-120); line-height: var(--size-160); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .body { display: flex; min-height: 0; position: relative; }
 

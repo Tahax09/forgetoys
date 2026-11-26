@@ -130,7 +130,7 @@ private var models: [Int: ShellModel] = [:]
 
 /// Replaces the window content with the native shell. Returns false (leaving the window
 /// untouched) if inputs are invalid, so the web chrome remains as a fallback.
-@_cdecl("ldu_shell_install")
+@_cdecl("forgetoys_shell_install")
 public func lduShellInstall(
     _ window: UnsafeMutableRawPointer,
     _ webView: UnsafeMutableRawPointer,
@@ -167,7 +167,7 @@ public func lduShellInstall(
 }
 
 /// Mirrors a route chosen inside the web content into the native sidebar and title.
-@_cdecl("ldu_shell_select")
+@_cdecl("forgetoys_shell_select")
 public func lduShellSelect(_ window: UnsafeMutableRawPointer, _ route: UnsafePointer<CChar>) {
     let window = Unmanaged<NSWindow>.fromOpaque(window).takeUnretainedValue()
     guard let model = models[window.windowNumber] else { return }
@@ -179,7 +179,7 @@ public func lduShellSelect(_ window: UnsafeMutableRawPointer, _ route: UnsafePoi
 }
 
 /// Test-only introspection: counts system glass and split-view structures in the window.
-@_cdecl("ldu_shell_describe")
+@_cdecl("forgetoys_shell_describe")
 public func lduShellDescribe(_ window: UnsafeMutableRawPointer) -> UnsafeMutablePointer<CChar>? {
     let window = Unmanaged<NSWindow>.fromOpaque(window).takeUnretainedValue()
     var classes: [String: Int] = [:]
@@ -201,7 +201,7 @@ public typealias LduFilesCallback = @convention(c) (UInt8, UnsafePointer<UInt8>?
 /// Shows the system open panel as a sheet on `window`. On confirmation the chosen paths are
 /// passed back once as NUL-separated bytes; cancelling reports nothing. `target` is echoed so
 /// the host knows which utility asked. Folders are offered only when `folders` is true.
-@_cdecl("ldu_choose_files")
+@_cdecl("forgetoys_choose_files")
 public func lduChooseFiles(
     _ window: UnsafeMutableRawPointer,
     _ target: UInt8,
@@ -229,12 +229,12 @@ public func lduChooseFiles(
 }
 
 /// Test-only lifecycle probe: shell models still alive (one per open dashboard window).
-@_cdecl("ldu_shell_live")
+@_cdecl("forgetoys_shell_live")
 public func lduShellLive() -> Int32 {
     Int32(models.count)
 }
 
-@_cdecl("ldu_shell_free")
+@_cdecl("forgetoys_shell_free")
 public func lduShellFree(_ pointer: UnsafeMutablePointer<CChar>?) {
     free(pointer)
 }
@@ -249,7 +249,7 @@ private func firstWebView(in view: NSView) -> WKWebView? {
 
 /// Test-only: renders this process's own window through the window server (includes system
 /// materials) and writes a PNG. Returns false when the system refuses the capture.
-@_cdecl("ldu_shell_capture")
+@_cdecl("forgetoys_shell_capture")
 public func lduShellCapture(_ window: UnsafeMutableRawPointer, _ path: UnsafePointer<CChar>) -> Bool {
     let window = Unmanaged<NSWindow>.fromOpaque(window).takeUnretainedValue()
     typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?

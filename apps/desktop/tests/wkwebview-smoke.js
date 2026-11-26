@@ -92,7 +92,7 @@
   assert((await invoke("rename_pending", {})) === null, "no interrupted rename");
   assert(await fails(invoke("resize_start", { options: { size_name: "S", width: 10, height: 10, unit: "pixels", fit: "fit", shrink_only: true, ignore_orientation: true, format: "same", jpeg_quality: 90, keep_color_profile: true, file_name: "%1 (%2)" } }), "invalid-input"), "resize needs a selection");
   assert(await fails(invoke("resize_cancel", { id: 5 }), "stale"), "unknown job refused");
-  // With LDU_MEASURE_DROP_* set, the host simulates a drop once a page becomes the target;
+  // With FORGETOYS_MEASURE_DROP_* set, the host simulates a drop once a page becomes the target;
   // the files are then renamed and resized for real through the same commands the UI uses.
   async function dropped(target) {
     await invoke("set_drop_target", { target });
@@ -183,6 +183,9 @@
   await waitFor(() => !document.querySelector("[role='dialog']"), "dialog closed on Escape");
 
   navButton("General").click();
+  await waitFor(() => document.querySelector("img.about-mark")?.naturalWidth > 0, "bundled ForgeToys image loaded under CSP");
+  assert(document.querySelector("main").textContent.includes("ForgeToys"), "branded About card");
+
   await waitFor(() => heading("General"), "general heading focus");
   document.querySelector("main .select-button").click();
   await waitFor(() => document.querySelector("[role='listbox']"), "theme list opened");

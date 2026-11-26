@@ -835,6 +835,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
+name = "forgetoys-core"
+version = "0.1.0"
+dependencies = [
+ "icu_normalizer",
+ "image",
+ "libc",
+ "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "forgetoys-desktop"
+version = "0.1.0"
+dependencies = [
+ "forgetoys-core",
+ "gdk",
+ "gio",
+ "glib",
+ "global-hotkey",
+ "gtk",
+ "objc2-foundation",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+]
+
+[[package]]
 name = "form_urlencoded"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1751,35 +1780,6 @@ checksum = "0fbe853b403ae61a04233030ae8a79d94975281ed9770a1f9e246732b534b28d"
 dependencies = [
  "bitflags 2.13.2",
  "serde",
-]
-
-[[package]]
-name = "ldu-core"
-version = "0.1.0"
-dependencies = [
- "icu_normalizer",
- "image",
- "libc",
- "regex",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "ldu-desktop"
-version = "0.1.0"
-dependencies = [
- "gdk",
- "gio",
- "glib",
- "global-hotkey",
- "gtk",
- "ldu-core",
- "objc2-foundation",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
 ]
 
 [[package]]
@@ -3328,6 +3328,7 @@ dependencies = [
  "gtk",
  "heck 0.5.0",
  "http",
+ "image",
  "jni",
  "libc",
  "log",

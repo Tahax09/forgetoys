@@ -66,7 +66,7 @@ fn build_native_shell() {
             "-static",
             "-O",
         ])
-        .args(["-module-name", "LduShell", "-target"])
+        .args(["-module-name", "ForgeToysShell", "-target"])
         .arg(format!("{arch}-apple-macosx14.0"))
         .args([
             "-sdk",
@@ -75,7 +75,7 @@ fn build_native_shell() {
             "native/Utilities.swift",
             "-o",
         ])
-        .arg(out.join("libLduShell.a"))
+        .arg(out.join("libForgeToysShell.a"))
         .status()
         .expect("run swiftc");
     assert!(status.success(), "swiftc failed");
@@ -89,7 +89,7 @@ fn build_native_shell() {
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-search=native={}", toolchain_lib.display());
     println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");
-    println!("cargo:rustc-link-lib=static=LduShell");
+    println!("cargo:rustc-link-lib=static=ForgeToysShell");
     for framework in ["AppKit", "SwiftUI", "WebKit"] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }

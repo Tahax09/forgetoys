@@ -5,7 +5,7 @@
 //! memory. Application paths never leave the host; the page sees opaque entry IDs.
 
 use crate::native;
-use ldu_core::palette::{Entry, Kind};
+use forgetoys_core::palette::{Entry, Kind};
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -51,7 +51,7 @@ fn release_later(app: &AppHandle) {
 
 fn release_delay() -> Duration {
     #[cfg(feature = "measurement")]
-    if let Some(seconds) = std::env::var("LDU_MEASURE_PALETTE_RELEASE")
+    if let Some(seconds) = std::env::var("FORGETOYS_MEASURE_PALETTE_RELEASE")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
     {
@@ -76,13 +76,13 @@ pub fn actions(awake: bool, sampling: bool) -> Vec<Entry> {
         action(
             "open:dashboard",
             "Open Dashboard",
-            "Local Desktop Utilities",
+            "ForgeToys",
             &["home", "settings"],
         ),
         action(
             "open:general",
             "General settings",
-            "Local Desktop Utilities",
+            "ForgeToys",
             &["theme", "appearance", "preferences"],
         ),
         action(
@@ -175,7 +175,7 @@ impl Palette {
         self.apps.clear();
         for (index, app) in native::list_apps()
             .into_iter()
-            .take(ldu_core::palette::CATALOG_LIMIT)
+            .take(forgetoys_core::palette::CATALOG_LIMIT)
             .enumerate()
         {
             let id = format!("app:{index}");

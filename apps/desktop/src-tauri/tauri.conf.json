@@ -1,7 +1,8 @@
 {
-  "productName": "Local Desktop Utilities",
+  "productName": "ForgeToys",
   "version": "0.1.0",
-  "identifier": "org.localdesktoputilities.suite",
+  "identifier": "io.github.tahax09.forgetoys",
+  "mainBinaryName": "forgetoys",
   "build": { "frontendDist": "../dist" },
   "app": {
     "windows": [],

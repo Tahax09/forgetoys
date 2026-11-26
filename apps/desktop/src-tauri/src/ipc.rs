@@ -4,7 +4,7 @@ use crate::{
     work::{DropTarget, Preview, ResizeProgress, SelectionSummary},
     AppState, Snapshot, DASHBOARD,
 };
-use ldu_core::{
+use forgetoys_core::{
     awake::{AwakeError, Request as AwakeRequest, Status as AwakeStatus},
     calc::CalcError,
     color::{self, Color, Contrast, ContrastError, Format, ParseError},
@@ -368,7 +368,7 @@ pub fn shell_route(
                 .ok_or(CommandError::InvalidInput)?;
             #[cfg(feature = "measurement")]
             if crate::measure::enabled() {
-                println!("ldu shell route {route}");
+                println!("forgetoys shell route {route}");
             }
             if !crate::shell_select(&target, route) {
                 return Err(CommandError::Unsupported);
@@ -676,7 +676,7 @@ mod work_tests {
 #[serde(deny_unknown_fields)]
 struct SetShortcut {
     action: Action,
-    setting: ldu_core::shortcut::Setting,
+    setting: forgetoys_core::shortcut::Setting,
 }
 
 /// Saves a shortcut preference after validation; registration status is in the snapshot.
@@ -691,9 +691,9 @@ pub fn set_shortcut(
         &state,
         request.body(),
         |state, input: SetShortcut| {
-            if let ldu_core::shortcut::Setting::Custom(chord) = &input.setting {
+            if let forgetoys_core::shortcut::Setting::Custom(chord) = &input.setting {
                 let others = state.chords();
-                ldu_core::shortcut::check(chord, input.action, &others, state.os())
+                forgetoys_core::shortcut::check(chord, input.action, &others, state.os())
                     .map_err(CommandError::Shortcut)?;
             }
             let mut settings = state.loaded.settings.clone();
@@ -761,7 +761,7 @@ pub async fn palette_query(
         request.body(),
         |state, input: PaletteQuery| {
             activate(state, UtilityId::CommandPalette)?;
-            if input.query.len() > 4 * ldu_core::palette::QUERY_LIMIT {
+            if input.query.len() > 4 * forgetoys_core::palette::QUERY_LIMIT {
                 return Err(CommandError::InvalidInput);
             }
             state.palette.latest.fetch_max(input.seq, Ordering::AcqRel);
@@ -776,7 +776,7 @@ pub async fn palette_query(
         },
     )?;
     let hits = tauri::async_runtime::spawn_blocking(move || {
-        ldu_core::palette::search(&query, &catalog, &|| latest.load(Ordering::Acquire) != seq)
+        forgetoys_core::palette::search(&query, &catalog, &|| latest.load(Ordering::Acquire) != seq)
     })
     .await
     .map_err(|_| CommandError::Stale)?
@@ -824,14 +824,15 @@ pub fn palette_run(
                 return Ok(Run::Route(route));
             }
             if id == "calc" {
-                if input.query.len() > ldu_core::calc::INPUT_LIMIT {
+                if input.query.len() > forgetoys_core::calc::INPUT_LIMIT {
                     return Err(CommandError::InvalidInput);
                 }
-                let value = ldu_core::calc::evaluate(&input.query).map_err(CommandError::Calc)?;
-                if !state.capability(ldu_core::registry::Capability::Clipboard) {
+                let value =
+                    forgetoys_core::calc::evaluate(&input.query).map_err(CommandError::Calc)?;
+                if !state.capability(forgetoys_core::registry::Capability::Clipboard) {
                     return Err(CommandError::Unsupported);
                 }
-                return Ok(Run::Copy(ldu_core::calc::format(value)));
+                return Ok(Run::Copy(forgetoys_core::calc::format(value)));
             }
             if id == "color:pick" {
                 activate(state, UtilityId::ColorPicker)?;
@@ -937,7 +938,7 @@ pub fn awake_set(
                 minutes,
                 keep_display,
             } => {
-                settings.awake = ldu_core::settings::AwakePrefs {
+                settings.awake = forgetoys_core::settings::AwakePrefs {
                     minutes,
                     keep_display,
                 }
@@ -1050,7 +1051,7 @@ pub async fn color_sample(
 ) -> Result<Option<ColorInfo>, CommandError> {
     call(&window, &state, request.body(), |state, _: Empty| {
         activate(state, UtilityId::ColorPicker)?;
-        if state.capability(ldu_core::registry::Capability::ColorSampling) {
+        if state.capability(forgetoys_core::registry::Capability::ColorSampling) {
             Ok(())
         } else {
             Err(CommandError::Unsupported)
@@ -1106,7 +1107,7 @@ pub fn color_copy(
         |state, input: ColorInput| {
             activate(state, UtilityId::ColorPicker)?;
             let (_, color) = color::parse(&input.input).map_err(CommandError::Color)?;
-            if !state.capability(ldu_core::registry::Capability::Clipboard) {
+            if !state.capability(forgetoys_core::registry::Capability::Clipboard) {
                 return Err(CommandError::Unsupported);
             }
             if !crate::native::copy_text(input.input.trim()) {

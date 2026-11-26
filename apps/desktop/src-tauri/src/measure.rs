@@ -15,11 +15,19 @@ use tauri::{
 static PHASE: AtomicU8 = AtomicU8::new(0);
 
 pub fn paths() -> Option<Paths> {
-    let root = PathBuf::from(std::env::var_os("LDU_MEASURE_DIR")?);
+    let root = PathBuf::from(std::env::var_os("FORGETOYS_MEASURE_DIR")?);
     root.is_absolute().then(|| Paths {
         config: root.join("config"),
         state: root.join("state"),
     })
+}
+
+pub fn legacy_paths(paths: &Paths) -> Paths {
+    let root = paths.config.with_file_name("legacy");
+    Paths {
+        config: root.join("config"),
+        state: root.join("state"),
+    }
 }
 
 pub fn enabled() -> bool {
@@ -28,14 +36,17 @@ pub fn enabled() -> bool {
 
 pub fn ready() {
     if enabled() {
-        println!("ldu ready {}", PHASE.load(Ordering::Acquire));
+        println!("forgetoys ready {}", PHASE.load(Ordering::Acquire));
     }
 }
 
 #[cfg(target_os = "macos")]
 pub fn shell_installed(installed: bool, description: String) {
     if enabled() {
-        println!("ldu shell installed={} {description}", u8::from(installed));
+        println!(
+            "forgetoys shell installed={} {description}",
+            u8::from(installed)
+        );
     }
 }
 
@@ -43,36 +54,36 @@ pub fn shell_installed(installed: bool, description: String) {
 pub fn shell_layout(description: String, captured: bool) {
     if enabled() {
         println!(
-            "ldu shell layout {description} captured={}",
+            "forgetoys shell layout {description} captured={}",
             u8::from(captured)
         );
     }
 }
 
-/// LDU_MEASURE_ROUTE=route[:scroll-offset] for captures.
+/// FORGETOYS_MEASURE_ROUTE=route[:scroll-offset] for captures.
 #[cfg(target_os = "macos")]
 pub fn capture_route() -> Option<(String, u32)> {
-    let value = std::env::var("LDU_MEASURE_ROUTE").ok()?;
+    let value = std::env::var("FORGETOYS_MEASURE_ROUTE").ok()?;
     let (route, offset) = value.split_once(':').unwrap_or((&value, "0"));
     Some((route.to_owned(), offset.parse().ok()?))
 }
 
-/// Destination for the own-window capture: LDU_MEASURE_CAPTURE (absolute path), if set.
+/// Destination for the own-window capture: FORGETOYS_MEASURE_CAPTURE (absolute path), if set.
 #[cfg(target_os = "macos")]
 pub fn capture_path() -> Option<PathBuf> {
-    let path = PathBuf::from(std::env::var_os("LDU_MEASURE_CAPTURE")?);
+    let path = PathBuf::from(std::env::var_os("FORGETOYS_MEASURE_CAPTURE")?);
     path.is_absolute().then_some(path)
 }
 
-/// LDU_MEASURE_WEB_CHROME=1 keeps the web fallback chrome (A/B against native chrome).
+/// FORGETOYS_MEASURE_WEB_CHROME=1 keeps the web fallback chrome (A/B against native chrome).
 #[cfg(target_os = "macos")]
 pub fn web_chrome_only() -> bool {
-    std::env::var_os("LDU_MEASURE_WEB_CHROME").is_some()
+    std::env::var_os("FORGETOYS_MEASURE_WEB_CHROME").is_some()
 }
 
-/// LDU_MEASURE_CYCLES=n warm reopen cycles (default 5, bounded to 1..=60).
+/// FORGETOYS_MEASURE_CYCLES=n warm reopen cycles (default 5, bounded to 1..=60).
 fn cycles() -> u8 {
-    std::env::var("LDU_MEASURE_CYCLES")
+    std::env::var("FORGETOYS_MEASURE_CYCLES")
         .ok()
         .and_then(|value| value.parse::<u8>().ok())
         .map_or(5, |value| value.clamp(1, 60))
@@ -91,7 +102,7 @@ fn closed(phase: u8) {
 
 pub fn page_loaded(window: &Webview, payload: &PageLoadPayload<'_>) {
     if enabled()
-        && std::env::var_os("LDU_MEASURE_QA").is_some()
+        && std::env::var_os("FORGETOYS_MEASURE_QA").is_some()
         && window.label() == DASHBOARD
         && payload.event() == PageLoadEvent::Finished
     {
@@ -99,13 +110,13 @@ pub fn page_loaded(window: &Webview, payload: &PageLoadPayload<'_>) {
     }
 }
 
-/// QA only: simulates a user drop of every file in LDU_MEASURE_DROP_RENAME /
-/// LDU_MEASURE_DROP_RESIZE once the page makes that utility the drop target.
+/// QA only: simulates a user drop of every file in FORGETOYS_MEASURE_DROP_RENAME /
+/// FORGETOYS_MEASURE_DROP_RESIZE once the page makes that utility the drop target.
 pub fn qa_drops(app: &AppHandle) {
     use crate::work::DropTarget;
     for (variable, target) in [
-        ("LDU_MEASURE_DROP_RENAME", DropTarget::BatchRename),
-        ("LDU_MEASURE_DROP_RESIZE", DropTarget::ImageResizer),
+        ("FORGETOYS_MEASURE_DROP_RENAME", DropTarget::BatchRename),
+        ("FORGETOYS_MEASURE_DROP_RESIZE", DropTarget::ImageResizer),
     ] {
         let Some(dir) = std::env::var_os(variable).map(PathBuf::from) else {
             continue;
@@ -137,7 +148,7 @@ pub fn qa_drops(app: &AppHandle) {
     }
 }
 
-/// LDU_MEASURE_PALETTE=n: open and hide the Command Palette n times (it must be enabled in
+/// FORGETOYS_MEASURE_PALETTE=n: open and hide the Command Palette n times (it must be enabled in
 /// the disposable settings), printing a marker per show; the page's first query marks
 /// keyboard-ready. Then exit.
 fn palette_cycles(app: &AppHandle, cycles: u32) {
@@ -168,13 +179,13 @@ pub fn palette_query(seq: u64) {
     }
 }
 
-/// LDU_MEASURE_IDLE=seconds: optionally open and hide the palette once
-/// (LDU_MEASURE_IDLE_PALETTE), close the dashboard, mark the idle window, wait, then exit.
+/// FORGETOYS_MEASURE_IDLE=seconds: optionally open and hide the palette once
+/// (FORGETOYS_MEASURE_IDLE_PALETTE), close the dashboard, mark the idle window, wait, then exit.
 fn idle(app: &AppHandle, seconds: u64) {
     let app = app.clone();
     thread::spawn(move || {
         thread::sleep(Duration::from_secs(5));
-        if std::env::var_os("LDU_MEASURE_IDLE_PALETTE").is_some() {
+        if std::env::var_os("FORGETOYS_MEASURE_IDLE_PALETTE").is_some() {
             let main = app.clone();
             let _ = app.run_on_main_thread(move || {
                 println!("ldu idle palette {}", crate::open_palette(&main));
@@ -197,21 +208,21 @@ fn idle(app: &AppHandle, seconds: u64) {
 }
 
 pub fn schedule(app: &AppHandle) {
-    if let Some(seconds) = std::env::var("LDU_MEASURE_IDLE")
+    if let Some(seconds) = std::env::var("FORGETOYS_MEASURE_IDLE")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
     {
         idle(app, seconds.clamp(10, 900));
         return;
     }
-    if let Some(cycles) = std::env::var("LDU_MEASURE_PALETTE")
+    if let Some(cycles) = std::env::var("FORGETOYS_MEASURE_PALETTE")
         .ok()
         .and_then(|v| v.parse::<u32>().ok())
     {
         palette_cycles(app, cycles.clamp(1, 50));
         return;
     }
-    if std::env::var_os("LDU_MEASURE_QA").is_some() {
+    if std::env::var_os("FORGETOYS_MEASURE_QA").is_some() {
         return;
     }
     let app = app.clone();
@@ -229,7 +240,7 @@ pub fn schedule(app: &AppHandle) {
         thread::sleep(Duration::from_secs(24));
 
         let cycles = cycles();
-        let settle = std::env::var("LDU_MEASURE_GAP_MS")
+        let settle = std::env::var("FORGETOYS_MEASURE_GAP_MS")
             .ok()
             .and_then(|value| value.parse::<u64>().ok())
             .map_or(1000, |value| value.clamp(200, 30_000));

@@ -3,7 +3,7 @@
 //! a drop on the dashboard window or the native file panel, and the page only sees display
 //! names. Plans and jobs are identified by host-assigned numbers.
 
-use ldu_core::{
+use forgetoys_core::{
     rename::{self, Plan, Selection},
     resize::{self, ItemResult},
 };

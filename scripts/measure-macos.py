@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Measure an optimized ldu-desktop built with --features measurement on macOS."""
+"""Measure an optimized forgetoys-desktop built with --features measurement on macOS."""
 import argparse
 import json
 import os
@@ -49,8 +49,8 @@ def attributable(pid, before):
 
 
 def launch(binary, directory):
-    env = {**os.environ, "LDU_MEASURE_DIR": str(directory)}
-    env.pop("LDU_MEASURE_QA", None)
+    env = {**os.environ, "FORGETOYS_MEASURE_DIR": str(directory)}
+    env.pop("FORGETOYS_MEASURE_QA", None)
     started = time.monotonic()
     process = subprocess.Popen(
         [str(binary)], env=env, stdout=subprocess.PIPE,
@@ -124,7 +124,7 @@ def main():
         root = Path(scratch)
         process, markers, started = launch(binary, root / "long")
         try:
-            ready = wait_for(markers, "ldu ready 0", 15)
+            ready = wait_for(markers, "forgetoys ready 0", 15)
             cold_ms.append((ready - started) * 1000)
             time.sleep(5)
             opened = settled(process.pid, before)
@@ -134,7 +134,7 @@ def main():
             warm_ms = []
             for phase in range(1, 6):
                 opening = wait_for(markers, f"ldu reopen {phase}", 20)
-                ready = wait_for(markers, f"ldu ready {phase}", 6)
+                ready = wait_for(markers, f"forgetoys ready {phase}", 6)
                 warm_ms.append((ready - opening) * 1000)
             process.wait(timeout=10)
             if process.returncode:
@@ -145,7 +145,7 @@ def main():
         for index in range(4):
             process, markers, started = launch(binary, root / f"cold-{index}")
             try:
-                ready = wait_for(markers, "ldu ready 0", 15)
+                ready = wait_for(markers, "forgetoys ready 0", 15)
                 cold_ms.append((ready - started) * 1000)
             finally:
                 end(process)

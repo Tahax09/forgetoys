@@ -215,8 +215,8 @@ pub fn pick_color(done: PickDone) {
 }
 
 /// XDG shortcut-specification trigger for a chord, e.g. "LOGO+SHIFT+space".
-pub fn trigger(chord: &ldu_core::shortcut::Chord) -> String {
-    use ldu_core::shortcut::Modifier;
+pub fn trigger(chord: &forgetoys_core::shortcut::Chord) -> String {
+    use forgetoys_core::shortcut::Modifier;
     let mut parts: Vec<String> = chord
         .modifiers
         .iter()
@@ -268,7 +268,7 @@ impl Drop for ShortcutSession {
 /// `bound` reports which ids the desktop accepted (the user may change or refuse them);
 /// `activated` runs with the id when a bound shortcut is pressed.
 pub fn bind_shortcuts(
-    shortcuts: Vec<(String, String, ldu_core::shortcut::Chord)>,
+    shortcuts: Vec<(String, String, forgetoys_core::shortcut::Chord)>,
     bound: Arc<dyn Fn(Vec<String>) + Send + Sync>,
     activated: Arc<dyn Fn(String) + Send + Sync>,
 ) -> Option<ShortcutSession> {
@@ -397,7 +397,7 @@ pub fn bind_shortcuts(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ldu_core::shortcut::{Chord, Modifier::*};
+    use forgetoys_core::shortcut::{Chord, Modifier::*};
 
     #[test]
     fn triggers_follow_the_shortcut_specification() {

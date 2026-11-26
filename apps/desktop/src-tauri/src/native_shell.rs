@@ -16,22 +16,27 @@ type Callback = extern "C" fn(*const c_char, *const c_char);
 type FilesCallback = extern "C" fn(u8, *const u8, usize);
 
 extern "C" {
-    fn ldu_shell_install(
+    fn forgetoys_shell_install(
         window: *mut c_void,
         webview: *mut c_void,
         config: *const c_char,
         callback: Callback,
     ) -> bool;
-    fn ldu_shell_select(window: *mut c_void, route: *const c_char);
-    fn ldu_choose_files(window: *mut c_void, target: u8, folders: bool, callback: FilesCallback);
+    fn forgetoys_shell_select(window: *mut c_void, route: *const c_char);
+    fn forgetoys_choose_files(
+        window: *mut c_void,
+        target: u8,
+        folders: bool,
+        callback: FilesCallback,
+    );
     #[cfg(feature = "measurement")]
-    fn ldu_shell_describe(window: *mut c_void) -> *mut c_char;
+    fn forgetoys_shell_describe(window: *mut c_void) -> *mut c_char;
     #[cfg(feature = "measurement")]
-    fn ldu_shell_free(pointer: *mut c_char);
+    fn forgetoys_shell_free(pointer: *mut c_char);
     #[cfg(feature = "measurement")]
-    fn ldu_shell_live() -> i32;
+    fn forgetoys_shell_live() -> i32;
     #[cfg(feature = "measurement")]
-    fn ldu_shell_capture(window: *mut c_void, path: *const c_char) -> bool;
+    fn forgetoys_shell_capture(window: *mut c_void, path: *const c_char) -> bool;
 }
 
 /// Every route the shell may announce or accept. Anything else is rejected.
@@ -96,7 +101,7 @@ pub fn install(window: &WebviewWindow) {
         let config = CString::new(CONFIG).expect("static config");
         // SAFETY: runs on the main thread with live NSWindow and WKWebView pointers owned by Tauri.
         let installed = unsafe {
-            ldu_shell_install(
+            forgetoys_shell_install(
                 webview.ns_window(),
                 webview.inner(),
                 config.as_ptr(),
@@ -133,7 +138,7 @@ pub fn choose_files(window: &WebviewWindow, target: crate::work::DropTarget) -> 
         .run_on_main_thread(move || {
             if let Ok(ns_window) = target_window.ns_window() {
                 // SAFETY: main thread, live NSWindow owned by Tauri; the callback is 'static.
-                unsafe { ldu_choose_files(ns_window, code, folders, on_files) };
+                unsafe { forgetoys_choose_files(ns_window, code, folders, on_files) };
             }
         })
         .is_ok()
@@ -169,7 +174,7 @@ pub fn select(window: &WebviewWindow, route: &'static str) {
         if let Ok(ns_window) = target.ns_window() {
             let route = CString::new(route).expect("static route");
             // SAFETY: main thread, live NSWindow owned by Tauri.
-            unsafe { ldu_shell_select(ns_window, route.as_ptr()) };
+            unsafe { forgetoys_shell_select(ns_window, route.as_ptr()) };
         }
     });
 }
@@ -178,7 +183,7 @@ pub fn select(window: &WebviewWindow, route: &'static str) {
 #[cfg(feature = "measurement")]
 pub fn live_models() -> i32 {
     // SAFETY: reads a Swift dictionary count; called on the main thread.
-    unsafe { ldu_shell_live() }
+    unsafe { forgetoys_shell_live() }
 }
 
 /// Test-only: after layout settles, describe the native view tree and capture the window.
@@ -191,7 +196,7 @@ fn after_layout() {
         };
         // Optional route and scroll offset so captures show content under the toolbar.
         if let Some((route, offset)) = crate::measure::capture_route() {
-            println!("ldu shell capture-route {route} {offset}");
+            println!("forgetoys shell capture-route {route} {offset}");
             if let Some(script) = script_for("navigate", &route) {
                 let _ = window.eval(format!(
                     "{script};setTimeout(()=>window.scrollTo(0,{offset}),300)"
@@ -207,7 +212,7 @@ fn after_layout() {
             let captured = crate::measure::capture_path().is_some_and(|path| {
                 let path = CString::new(path.to_string_lossy().into_owned()).expect("path");
                 // SAFETY: main thread, live NSWindow; Swift copies the path.
-                unsafe { ldu_shell_capture(ns_window, path.as_ptr()) }
+                unsafe { forgetoys_shell_capture(ns_window, path.as_ptr()) }
             });
             crate::measure::shell_layout(describe(ns_window), captured);
         });
@@ -216,14 +221,14 @@ fn after_layout() {
 
 #[cfg(feature = "measurement")]
 fn describe(ns_window: *mut c_void) -> String {
-    // SAFETY: main thread; the Swift side returns a malloc'd string released with ldu_shell_free.
+    // SAFETY: main thread; the Swift side returns a malloc'd string released with forgetoys_shell_free.
     unsafe {
-        let raw = ldu_shell_describe(ns_window);
+        let raw = forgetoys_shell_describe(ns_window);
         if raw.is_null() {
             return String::new();
         }
         let text = CStr::from_ptr(raw).to_string_lossy().into_owned();
-        ldu_shell_free(raw);
+        forgetoys_shell_free(raw);
         text
     }
 }

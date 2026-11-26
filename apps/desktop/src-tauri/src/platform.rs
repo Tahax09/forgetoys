@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-use ldu_core::registry::{Capability as C, CapabilityState as S, CapabilityStatus};
+use forgetoys_core::registry::{Capability as C, CapabilityState as S, CapabilityStatus};
 use serde::Serialize;
 use std::{
     env,
@@ -198,7 +198,8 @@ fn linux_session(declared: Option<&str>, wayland: bool, x_display: bool) -> Sess
     Session::Unknown
 }
 
-const APP_DIR: &str = "org.localdesktoputilities.suite";
+const APP_DIR: &str = "io.github.tahax09.forgetoys";
+const LEGACY_DIR: &str = "org.localdesktoputilities.suite";
 
 pub struct Paths {
     pub config: PathBuf,
@@ -207,8 +208,16 @@ pub struct Paths {
 
 impl Paths {
     pub fn resolve(home: &Path) -> Self {
+        Self::for_identity(home, APP_DIR)
+    }
+
+    pub fn legacy(home: &Path) -> Self {
+        Self::for_identity(home, LEGACY_DIR)
+    }
+
+    fn for_identity(home: &Path, app_dir: &str) -> Self {
         if cfg!(target_os = "macos") {
-            let root = home.join("Library/Application Support").join(APP_DIR);
+            let root = home.join("Library/Application Support").join(app_dir);
             Self {
                 config: root.join("config"),
                 state: root.join("state"),
@@ -218,20 +227,21 @@ impl Paths {
                 home,
                 env::var_os("XDG_CONFIG_HOME").map(PathBuf::from),
                 env::var_os("XDG_STATE_HOME").map(PathBuf::from),
+                app_dir,
             )
         }
     }
 
-    fn xdg(home: &Path, config: Option<PathBuf>, state: Option<PathBuf>) -> Self {
+    fn xdg(home: &Path, config: Option<PathBuf>, state: Option<PathBuf>, app_dir: &str) -> Self {
         Self {
             config: config
                 .filter(|path| path.is_absolute())
                 .unwrap_or_else(|| home.join(".config"))
-                .join(APP_DIR),
+                .join(app_dir),
             state: state
                 .filter(|path| path.is_absolute())
                 .unwrap_or_else(|| home.join(".local/state"))
-                .join(APP_DIR),
+                .join(app_dir),
         }
     }
 }
@@ -306,6 +316,7 @@ mod tests {
             Path::new("/home/test"),
             Some("relative".into()),
             Some("/state".into()),
+            APP_DIR,
         );
         assert_eq!(p.config, Path::new("/home/test/.config").join(APP_DIR));
         assert_eq!(p.state, Path::new("/state").join(APP_DIR));

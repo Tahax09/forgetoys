@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: MIT
 """Warm-open distribution, GPU time and lifecycle cleanup for a measurement build on macOS.
 
-Runs an optimized ldu-desktop built with --features measurement. Waits for the
+Runs an optimized forgetoys-desktop built with --features measurement. Waits for the
 one-minute load average to fall below --max-load before each run, then drives
-LDU_MEASURE_CYCLES warm reopens. After every close it records host file
+FORGETOYS_MEASURE_CYCLES warm reopens. After every close it records host file
 descriptors, threads, footprint-free RSS, surviving WebKit helpers and live
 native shell models. GPU time comes from the IOKit AGX user-client AppUsage
 counters (no root needed); WindowServer is reported separately because glass
@@ -96,13 +96,13 @@ def run_once(binary, cycles, gap_ms, web_chrome, gpu_window):
     before = set(ps_rows())
     ws = windowserver_pid()
     with tempfile.TemporaryDirectory(prefix="ldu-stability-") as scratch:
-        env = {**os.environ, "LDU_MEASURE_DIR": scratch, "LDU_MEASURE_CYCLES": str(cycles),
-               "LDU_MEASURE_GAP_MS": str(gap_ms)}
-        env.pop("LDU_MEASURE_QA", None)
+        env = {**os.environ, "FORGETOYS_MEASURE_DIR": scratch, "FORGETOYS_MEASURE_CYCLES": str(cycles),
+               "FORGETOYS_MEASURE_GAP_MS": str(gap_ms)}
+        env.pop("FORGETOYS_MEASURE_QA", None)
         if web_chrome:
-            env["LDU_MEASURE_WEB_CHROME"] = "1"
+            env["FORGETOYS_MEASURE_WEB_CHROME"] = "1"
         else:
-            env.pop("LDU_MEASURE_WEB_CHROME", None)
+            env.pop("FORGETOYS_MEASURE_WEB_CHROME", None)
         started = time.monotonic()
         proc = subprocess.Popen([str(binary)], env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True)
@@ -126,9 +126,9 @@ def run_once(binary, cycles, gap_ms, web_chrome, gpu_window):
                 raise RuntimeError("host stopped reporting")
             if line is None:
                 break
-            if line.startswith("ldu shell installed="):
+            if line.startswith("forgetoys shell installed="):
                 result["shell"] = line
-            elif line == "ldu ready 0":
+            elif line == "forgetoys ready 0":
                 result["cold_ms"] = round((stamp - started) * 1000, 1)
                 time.sleep(3)
                 gpu_started = (gpu_ns(), time.monotonic())
@@ -150,7 +150,7 @@ def run_once(binary, cycles, gap_ms, web_chrome, gpu_window):
                 reopen_at[phase] = stamp
                 if phase == 1:
                     cycle_gpu = gpu_ns()
-            elif line.startswith("ldu ready "):
+            elif line.startswith("forgetoys ready "):
                 phase = int(line.split()[2])
                 if phase in reopen_at:
                     result["warm_ms"].append(round((stamp - reopen_at[phase]) * 1000, 1))

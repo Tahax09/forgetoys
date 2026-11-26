@@ -5,11 +5,11 @@
 //! offers it (the desktop confirms each binding); otherwise nothing is registered (never an
 //! XWayland key grab). The manager or portal session exists only while something is bound.
 
+use forgetoys_core::shortcut::{Action, Chord, Modifier};
 use global_hotkey::{
     hotkey::{Code, HotKey, Modifiers},
     GlobalHotKeyManager,
 };
-use ldu_core::shortcut::{Action, Chord, Modifier};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -226,7 +226,7 @@ impl Hotkeys {
         let activated_app = app.clone();
         let activated = std::sync::Arc::new(move |id: String| {
             let app = activated_app.clone();
-            let action = ldu_core::shortcut::ACTIONS
+            let action = forgetoys_core::shortcut::ACTIONS
                 .iter()
                 .copied()
                 .find(|a| action_id(*a) == id);
@@ -274,7 +274,7 @@ mod tests {
             .chain(["Space".to_owned()])
         {
             assert!(code(&key).is_some(), "{key}");
-            assert!(ldu_core::shortcut::valid_key(&key), "{key}");
+            assert!(forgetoys_core::shortcut::valid_key(&key), "{key}");
         }
         assert!(code("F13").is_none() && code("a").is_none() && code("Enter").is_none());
         let chord = Chord::new(&[Modifier::Meta, Modifier::Shift], "Space");

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! Awake host service: owns the platform lease through `ldu_core::awake::Awake` and a timer
+//! Awake host service: owns the platform lease through `forgetoys_core::awake::Awake` and a timer
 //! thread that exists only while a timed request is active. Every request, expiry, disable and
 //! shutdown releases the previous lease first.
 
-use ldu_core::awake::{Awake, AwakeError, Request, Status};
+use forgetoys_core::awake::{Awake, AwakeError, Request, Status};
 use std::{
     sync::{Arc, Condvar, Mutex},
     thread,
@@ -22,7 +22,7 @@ struct Inner {
 }
 
 impl AwakeService {
-    pub fn new(backend: Box<dyn ldu_core::awake::Backend>) -> Self {
+    pub fn new(backend: Box<dyn forgetoys_core::awake::Backend>) -> Self {
         Self {
             state: Arc::new((
                 Mutex::new(Inner {
@@ -107,7 +107,7 @@ impl Drop for AwakeService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ldu_core::awake::{Backend, Lease};
+    use forgetoys_core::awake::{Backend, Lease};
     use std::sync::atomic::{AtomicI32, Ordering};
 
     struct Count(Arc<AtomicI32>);

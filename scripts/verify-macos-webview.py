@@ -14,7 +14,12 @@ def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="ldu-native-") as scratch:
         root = Path(scratch)
-        env = {**os.environ, "LDU_MEASURE_DIR": scratch, "LDU_MEASURE_QA": "1"}
+        env = {**os.environ, "FORGETOYS_MEASURE_DIR": scratch, "FORGETOYS_MEASURE_QA": "1"}
+        legacy_config = root / "legacy" / "config"
+        legacy_config.mkdir(parents=True, mode=0o700)
+        legacy_settings = legacy_config / "settings.json"
+        original_settings = b'{"version":0,"theme":"system","enabled_utilities":[]}'
+        legacy_settings.write_bytes(original_settings)
         # Files the host "drops" on Batch Rename and Image Resizer (simulated user selection).
         rename_dir, resize_dir = root / "drop-rename", root / "drop-resize"
         rename_dir.mkdir()
@@ -28,8 +33,8 @@ def main():
             return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
         png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
         (resize_dir / "pixel.png").write_bytes(png)
-        env["LDU_MEASURE_DROP_RENAME"] = str(rename_dir)
-        env["LDU_MEASURE_DROP_RESIZE"] = str(resize_dir)
+        env["FORGETOYS_MEASURE_DROP_RENAME"] = str(rename_dir)
+        env["FORGETOYS_MEASURE_DROP_RESIZE"] = str(resize_dir)
         # The smoke copies a color explicitly; keep and restore the user's clipboard.
         mac = sys.platform == "darwin"
         saved_clipboard = subprocess.run(["pbpaste"], capture_output=True).stdout if mac else b""
@@ -41,7 +46,7 @@ def main():
                 # Explicit deadline: first launch of a new x86-64 build under Rosetta (translation)
                 # on a loaded machine can take well over the old ~15 s polling window.
                 started = time.monotonic()
-                deadline = started + float(os.environ.get("LDU_SMOKE_TIMEOUT", "60"))
+                deadline = started + float(os.environ.get("FORGETOYS_SMOKE_TIMEOUT", "60"))
                 while time.monotonic() < deadline:
                     if host.poll() is not None:
                         break
@@ -51,11 +56,19 @@ def main():
                         time.sleep(0.15)
                         continue
                     if settings["appearance"] == "light":
+                        assert settings["version"] == 2
+                        assert legacy_settings.read_bytes() == original_settings
+                        archives = list((root / "config").glob("settings-v0-*.json"))
+                        assert len(archives) == 1 and archives[0].read_bytes() == original_settings, archives
+                        assert (root / "config/.forgetoys-identity-v1").is_file()
+                        duplicate = subprocess.run([str(binary)], env=env, capture_output=True, text=True, timeout=15)
+                        assert duplicate.returncode == 0 and "forgetoys ready" not in duplicate.stdout, duplicate
+                        print("Legacy settings imported and upgraded in place. A second launch exited without a WebView.")
                         assert settings["utilities"]["color-picker"]
                         assert settings["utilities"]["awake"]
                         if mac:
                             assert subprocess.run(["pbpaste"], capture_output=True, text=True).stdout == "rgb(1, 2, 3)"
-                            held = [line for line in assertions().splitlines() if "Local Desktop Utilities Awake" in line]
+                            held = [line for line in assertions().splitlines() if "ForgeToys Awake" in line]
                             assert held and "PreventUserIdleDisplaySleep" in held[0], held
                         assert not settings["menu_bar"]
                         events = (root / "state/events.jsonl").read_text()
@@ -67,15 +80,15 @@ def main():
                         assert "rename-completed" in events and "files-selected" in events
                         assert not (root / "state/rename-journal.json").exists()
                         output.seek(0)
-                        shell = [line for line in output.read().splitlines() if line.startswith("ldu shell ")]
+                        shell = [line for line in output.read().splitlines() if line.startswith("forgetoys shell ")]
                         if sys.platform == "darwin":
                             assert shell and "installed=1" in shell[0], shell
                             for line in shell:
-                                print("Native chrome:", line[len("ldu shell "):])
+                                print("Native chrome:", line[len("forgetoys shell "):])
                         host.terminate()
                         host.wait(timeout=10)
                         if mac:
-                            assert "Local Desktop Utilities Awake" not in assertions(), "assertion released on quit"
+                            assert "ForgeToys Awake" not in assertions(), "assertion released on quit"
                         print(f"Smoke completed in {time.monotonic() - started:.1f} s.")
                         print("Native WebView passed focus, native IPC, Stage 2 and 3 commands (real hot key registration, IOPM assertion held and released on quit, explicit copy), Color Picker, shortcut dialog, theme, CSP and persisted settings checks.")
                         return

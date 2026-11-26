@@ -56,10 +56,10 @@ def main():
         path = config / "settings.json"
         path.write_text(json.dumps(settings))
         path.chmod(0o600)
-        env = {**os.environ, "LDU_MEASURE_DIR": scratch, "LDU_MEASURE_IDLE": str(options.seconds + 40)}
+        env = {**os.environ, "FORGETOYS_MEASURE_DIR": scratch, "FORGETOYS_MEASURE_IDLE": str(options.seconds + 40)}
         if options.stage3:
-            env["LDU_MEASURE_IDLE_PALETTE"] = "1"
-            env["LDU_MEASURE_PALETTE_RELEASE"] = str(options.release)
+            env["FORGETOYS_MEASURE_IDLE_PALETTE"] = "1"
+            env["FORGETOYS_MEASURE_PALETTE_RELEASE"] = str(options.release)
         before = set(ps())
         proc = subprocess.Popen([str(options.binary.resolve())], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         lines = queue.Queue()

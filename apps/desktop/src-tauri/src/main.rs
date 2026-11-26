@@ -12,9 +12,10 @@ mod palette;
 mod platform;
 #[cfg(target_os = "linux")]
 mod portal;
+mod storage;
 mod work;
 
-use ldu_core::{
+use forgetoys_core::{
     registry::{Capability, CapabilityState, CapabilityStatus, Utility, UtilityId, UTILITIES},
     runtime::Runtime,
     settings::{Appearance, LoadStatus, Loaded, Settings, Store},
@@ -36,6 +37,7 @@ const QUIT: &str = "quit-suite";
 struct AppState {
     loaded: Loaded,
     store: Option<Store>,
+    _legacy_guard: Option<Store>,
     log: Option<LocalLog>,
     session: Session,
     capabilities: Vec<CapabilityStatus>,
@@ -59,11 +61,11 @@ pub struct RouteRequest {
 }
 
 /// Every registered utility runs on demand: no background instance, work only on request.
-fn factories() -> [(UtilityId, ldu_core::runtime::Factory); 6] {
+fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 6] {
     [
         (
             UtilityId::BatchRename,
-            on_demand as ldu_core::runtime::Factory,
+            on_demand as forgetoys_core::runtime::Factory,
         ),
         (UtilityId::ImageResizer, on_demand),
         (UtilityId::TextTransformations, on_demand),
@@ -112,8 +114,10 @@ mod factory_tests {
     fn every_registered_utility_has_a_factory() {
         let ids: std::collections::BTreeSet<_> =
             super::factories().iter().map(|(id, _)| *id).collect();
-        let registered: std::collections::BTreeSet<_> =
-            ldu_core::registry::UTILITIES.iter().map(|u| u.id).collect();
+        let registered: std::collections::BTreeSet<_> = forgetoys_core::registry::UTILITIES
+            .iter()
+            .map(|u| u.id)
+            .collect();
         assert_eq!(ids, registered);
     }
 }
@@ -121,13 +125,13 @@ mod factory_tests {
 /// On-demand utility instance.
 struct OnDemand;
 
-impl ldu_core::runtime::Instance for OnDemand {
+impl forgetoys_core::runtime::Instance for OnDemand {
     fn stop(self: Box<Self>) {}
 }
 
 fn on_demand(
-    _: ldu_core::runtime::Cancellation,
-) -> Result<Box<dyn ldu_core::runtime::Instance>, ldu_core::runtime::StartError> {
+    _: forgetoys_core::runtime::Cancellation,
+) -> Result<Box<dyn forgetoys_core::runtime::Instance>, forgetoys_core::runtime::StartError> {
     Ok(Box::new(OnDemand))
 }
 
@@ -150,10 +154,10 @@ pub struct Snapshot {
 }
 
 impl AppState {
-    fn start(paths: Option<Paths>) -> Self {
-        let store = paths
-            .as_ref()
-            .and_then(|p| Store::open(p.config.clone()).ok());
+    fn start(paths: Option<Paths>, storage: Option<storage::Storage>) -> Self {
+        let (store, legacy_guard) = storage.map_or((None, None), |storage| {
+            (Some(storage.store), storage.legacy_guard)
+        });
         // Avoid simultaneous log writers if another process owns this instance's lock.
         let log = store
             .as_ref()
@@ -178,6 +182,7 @@ impl AppState {
         let state = Self {
             loaded,
             store,
+            _legacy_guard: legacy_guard,
             log,
             session,
             capabilities,
@@ -226,11 +231,11 @@ impl AppState {
         }
     }
 
-    fn os(&self) -> ldu_core::shortcut::Os {
+    fn os(&self) -> forgetoys_core::shortcut::Os {
         if self.session == Session::MacOs {
-            ldu_core::shortcut::Os::MacOs
+            forgetoys_core::shortcut::Os::MacOs
         } else {
-            ldu_core::shortcut::Os::Linux
+            forgetoys_core::shortcut::Os::Linux
         }
     }
 
@@ -253,10 +258,10 @@ impl AppState {
     fn chords(
         &self,
     ) -> Vec<(
-        ldu_core::shortcut::Action,
-        Option<ldu_core::shortcut::Chord>,
+        forgetoys_core::shortcut::Action,
+        Option<forgetoys_core::shortcut::Chord>,
     )> {
-        ldu_core::shortcut::ACTIONS
+        forgetoys_core::shortcut::ACTIONS
             .iter()
             .map(|action| {
                 let setting = self
@@ -268,7 +273,7 @@ impl AppState {
                     .unwrap_or_default();
                 (
                     *action,
-                    ldu_core::shortcut::effective(&setting, *action, self.os()),
+                    forgetoys_core::shortcut::effective(&setting, *action, self.os()),
                 )
             })
             .collect()
@@ -276,7 +281,7 @@ impl AppState {
 
     /// Registers shortcuts for enabled utilities only. Main thread.
     fn sync_hotkeys(&mut self) {
-        use ldu_core::shortcut::Action;
+        use forgetoys_core::shortcut::Action;
         let wanted: Vec<hotkeys::Wanted> = self
             .chords()
             .into_iter()
@@ -295,6 +300,7 @@ impl AppState {
 
     /// Batch Rename recovery journal in the private state directory.
     fn journal_path(&self) -> Option<std::path::PathBuf> {
+        self.store.as_ref()?;
         let state = &self.paths.as_ref()?.state;
         std::fs::create_dir_all(state).ok()?;
         Some(state.join("rename-journal.json"))
@@ -373,7 +379,7 @@ fn dashboard(app: &AppHandle) -> tauri::Result<()> {
         .map(|state| state.loaded.settings.appearance)
         .unwrap_or_default();
     let builder = WebviewWindowBuilder::new(app, DASHBOARD, WebviewUrl::App("index.html".into()))
-        .title("Local Desktop Utilities")
+        .title("ForgeToys")
         .inner_size(1050.0, 720.0)
         .min_inner_size(420.0, 460.0)
         .theme(native_theme(appearance))
@@ -471,12 +477,12 @@ fn on_hotkey(app: &AppHandle, id: u32) {
 }
 
 /// Runs a shortcut action (from a hot key or the GlobalShortcuts portal). Main thread.
-pub fn on_action(app: &AppHandle, action: ldu_core::shortcut::Action) {
+pub fn on_action(app: &AppHandle, action: forgetoys_core::shortcut::Action) {
     match action {
-        ldu_core::shortcut::Action::CommandPalette => {
+        forgetoys_core::shortcut::Action::CommandPalette => {
             let _ = open_palette(app);
         }
-        ldu_core::shortcut::Action::ColorPicker => show_route(app, "color-picker", true),
+        forgetoys_core::shortcut::Action::ColorPicker => show_route(app, "color-picker", true),
     }
 }
 
@@ -541,14 +547,8 @@ pub const SHELL_ROUTES: [&str; 10] = [
 
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let open = MenuItem::with_id(app, OPEN, "Open Dashboard", true, Some("CmdOrCtrl+1"))?;
-    let quit = MenuItem::with_id(
-        app,
-        QUIT,
-        "Quit Local Desktop Utilities",
-        true,
-        Some("CmdOrCtrl+Q"),
-    )?;
-    let app_menu = Submenu::with_items(app, "Local Desktop Utilities", true, &[&open, &quit])?;
+    let quit = MenuItem::with_id(app, QUIT, "Quit ForgeToys", true, Some("CmdOrCtrl+Q"))?;
+    let app_menu = Submenu::with_items(app, "ForgeToys", true, &[&open, &quit])?;
     let cut = PredefinedMenuItem::cut(app, None)?;
     let copy = PredefinedMenuItem::copy(app, None)?;
     let paste = PredefinedMenuItem::paste(app, None)?;
@@ -559,21 +559,19 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 
 #[cfg(target_os = "macos")]
 fn sync_menu_bar(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
-    const ID: &str = "local-utilities";
+    const ID: &str = "forgetoys";
     if !enabled {
         app.remove_tray_by_id(ID);
     } else if app.tray_by_id(ID).is_none() {
         let open = MenuItem::with_id(app, OPEN, "Open Dashboard", true, None::<&str>)?;
         let quit = MenuItem::with_id(app, QUIT, "Quit", true, None::<&str>)?;
         let menu = Menu::with_items(app, &[&open, &quit])?;
-        let icon = app
-            .default_window_icon()
-            .ok_or(tauri::Error::AssetNotFound("menu bar icon".into()))?
-            .clone();
+        let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-template.png"))?;
         tauri::tray::TrayIconBuilder::with_id(ID)
             .menu(&menu)
-            .tooltip("Local Desktop Utilities")
+            .tooltip("ForgeToys")
             .icon(icon)
+            .icon_as_template(true)
             .build(app)?;
     }
     Ok(())
@@ -623,10 +621,30 @@ fn main() {
             ipc::palette_hide
         ])
         .setup(|app| {
-            let paths = app.path().home_dir().ok().map(|home| Paths::resolve(&home));
+            let home = app.path().home_dir().ok();
+            let paths = home.as_deref().map(Paths::resolve);
+            let legacy = home.as_deref().map(Paths::legacy);
             #[cfg(feature = "measurement")]
-            let paths = measure::paths().or(paths);
-            let mut state = AppState::start(paths);
+            let (paths, legacy) = match measure::paths() {
+                Some(isolated) => {
+                    let previous = measure::legacy_paths(&isolated);
+                    (Some(isolated), Some(previous))
+                }
+                None => (paths, legacy),
+            };
+            let storage = match paths
+                .as_ref()
+                .map(|p| storage::Storage::open(p, legacy.as_ref()))
+            {
+                Some(Ok(storage)) => Some(storage),
+                Some(Err(error)) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    // A duplicate exits before it can create windows or register shortcuts.
+                    app.handle().exit(0);
+                    return Ok(());
+                }
+                _ => None,
+            };
+            let mut state = AppState::start(paths, storage);
             state.update_menu_bar(app.handle());
             state.hotkeys.attach(app.handle().clone());
             let hotkey_app = app.handle().clone();
@@ -672,13 +690,17 @@ fn main() {
             code: None, api, ..
         } if app.webview_windows().is_empty() => api.prevent_exit(),
         RunEvent::Exit => {
-            if let Ok(mut state) = app.state::<Mutex<AppState>>().lock() {
-                state.work.shutdown();
-                state.awake.release();
-                state.hotkeys.shutdown();
-                state.palette.clear();
-                state.runtime.shutdown();
-            }
+            let Some(state) = app.try_state::<Mutex<AppState>>() else {
+                return;
+            };
+            let Ok(mut state) = state.lock() else {
+                return;
+            };
+            state.work.shutdown();
+            state.awake.release();
+            state.hotkeys.shutdown();
+            state.palette.clear();
+            state.runtime.shutdown();
         }
         _ => {}
     });

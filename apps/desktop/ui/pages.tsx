@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import brandMark from "./assets/master.svg?no-inline";
 import { type ReactNode, type RefObject, useState } from "react";
 import {
   type Route,
@@ -86,8 +87,8 @@ export function DashboardPage({ snapshot, heading, navigate, setUtility, busy, p
     <div className="page">
       <Title heading={heading}>Dashboard</Title>
       <div className="mb-4">
-        <InfoBar title="Release candidate build">
-          All six utilities are ready. Each runs only when you turn it on and use it; nothing runs in the background otherwise.
+        <InfoBar title="Development build">
+          All six utilities are implemented. Availability depends on your desktop and its permissions.
         </InfoBar>
       </div>
       <div className="dash-grid">
@@ -159,9 +160,9 @@ export function GeneralPage({ snapshot, heading, busy, setAppearance, setMenuBar
   return (
     <div className="page">
       <Title heading={heading}>General</Title>
-      <SettingsGroup header="Version">
-        <SettingsCard icon="info-regular" header="Local Desktop Utilities"
-          description={`Version ${snapshot.version} · ${snapshot.arch}. Updates come from your package manager. The app never checks online.`}>
+      <SettingsGroup header="About">
+        <SettingsCard header={<><img className="about-mark" src={brandMark} alt="" /> ForgeToys</>}
+          description={`Version ${snapshot.version} · ${snapshot.arch}. Independent local desktop tools inspired by Microsoft PowerToys.`}>
           <Badge tone="neutral" icon="shieldCheckmark-regular">Offline</Badge>
         </SettingsCard>
       </SettingsGroup>

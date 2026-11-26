@@ -7,7 +7,7 @@
 //! Portal Inhibit and Screenshot.PickColor interfaces over D-Bus, and the GTK clipboard.
 //! Linux paths are written to the published interfaces but have not run on a Linux desktop.
 
-use ldu_core::awake::{AwakeError, Backend, Lease};
+use forgetoys_core::awake::{AwakeError, Backend, Lease};
 use std::path::PathBuf;
 
 #[derive(Clone, Debug)]
@@ -42,19 +42,19 @@ mod imp {
     type ColorCallback = extern "C" fn(bool, f64, f64, f64, f64, bool);
 
     extern "C" {
-        fn ldu_list_apps(length: *mut usize) -> *mut u8;
-        fn ldu_open_app(path: *const c_char) -> bool;
-        fn ldu_awake_begin(display: bool) -> u32;
-        fn ldu_awake_end(identifier: u32);
-        fn ldu_sample_color(callback: ColorCallback);
-        fn ldu_copy_text(text: *const c_char) -> bool;
+        fn forgetoys_list_apps(length: *mut usize) -> *mut u8;
+        fn forgetoys_open_app(path: *const c_char) -> bool;
+        fn forgetoys_awake_begin(display: bool) -> u32;
+        fn forgetoys_awake_end(identifier: u32);
+        fn forgetoys_sample_color(callback: ColorCallback);
+        fn forgetoys_copy_text(text: *const c_char) -> bool;
         fn free(pointer: *mut std::ffi::c_void);
     }
 
     pub fn list_apps() -> Vec<AppRecord> {
         let mut length = 0usize;
         // SAFETY: Swift returns a malloc'd buffer of `length` bytes (or null), freed below.
-        let pointer = unsafe { ldu_list_apps(&mut length) };
+        let pointer = unsafe { forgetoys_list_apps(&mut length) };
         if pointer.is_null() {
             return Vec::new();
         }
@@ -82,7 +82,7 @@ mod imp {
             return false;
         };
         // SAFETY: valid C string for the duration of the call; main thread.
-        unsafe { ldu_open_app(path.as_ptr()) }
+        unsafe { forgetoys_open_app(path.as_ptr()) }
     }
 
     pub fn copy_text(text: &str) -> bool {
@@ -90,7 +90,7 @@ mod imp {
             return false;
         };
         // SAFETY: valid C string; main thread.
-        unsafe { ldu_copy_text(text.as_ptr()) }
+        unsafe { forgetoys_copy_text(text.as_ptr()) }
     }
 
     static SAMPLE: Mutex<Option<SampleDone>> = Mutex::new(None);
@@ -120,7 +120,7 @@ mod imp {
         *slot = Some(done);
         drop(slot);
         // SAFETY: main thread; the callback is a 'static function.
-        unsafe { ldu_sample_color(on_sample) };
+        unsafe { forgetoys_sample_color(on_sample) };
     }
 
     pub struct Assertion(u32);
@@ -130,7 +130,7 @@ mod imp {
     impl Drop for Assertion {
         fn drop(&mut self) {
             // SAFETY: releases an assertion this process created.
-            unsafe { ldu_awake_end(self.0) };
+            unsafe { forgetoys_awake_end(self.0) };
         }
     }
 
@@ -139,7 +139,7 @@ mod imp {
     impl Backend for PowerAssertions {
         fn acquire(&mut self, keep_display: bool) -> Result<Box<dyn Lease>, AwakeError> {
             // SAFETY: IOKit power assertions are thread-safe.
-            let id = unsafe { ldu_awake_begin(keep_display) };
+            let id = unsafe { forgetoys_awake_begin(keep_display) };
             if id == 0 {
                 Err(AwakeError::Unavailable)
             } else {
@@ -221,7 +221,7 @@ mod imp {
                     return None;
                 }
                 let text = std::fs::read_to_string(&path).ok()?;
-                let app = ldu_core::palette::parse_desktop_entry(&text, &desktop)?;
+                let app = forgetoys_core::palette::parse_desktop_entry(&text, &desktop)?;
                 let mut keywords = app.keywords;
                 keywords.extend(app.generic_name);
                 Some(AppRecord {

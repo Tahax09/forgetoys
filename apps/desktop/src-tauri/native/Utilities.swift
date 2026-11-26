@@ -20,7 +20,7 @@ private let applicationLimit = 5_000
 
 /// Lists application bundles in the standard folders (one level of subfolders), as
 /// NUL-separated "path\tdisplay name" records. Returns a malloc'd buffer released with free().
-@_cdecl("ldu_list_apps")
+@_cdecl("forgetoys_list_apps")
 public func lduListApps(_ length: UnsafeMutablePointer<Int>) -> UnsafeMutablePointer<UInt8>? {
     let manager = FileManager.default
     var seen = Set<String>()
@@ -57,7 +57,7 @@ public func lduListApps(_ length: UnsafeMutablePointer<Int>) -> UnsafeMutablePoi
 }
 
 /// Launches an application bundle with normal Launch Services semantics.
-@_cdecl("ldu_open_app")
+@_cdecl("forgetoys_open_app")
 public func lduOpenApp(_ path: UnsafePointer<CChar>) -> Bool {
     let url = URL(fileURLWithPath: String(cString: path), isDirectory: true)
     guard url.pathExtension == "app", FileManager.default.fileExists(atPath: url.path) else { return false }
@@ -69,20 +69,20 @@ public func lduOpenApp(_ path: UnsafePointer<CChar>) -> Bool {
 
 /// Creates a power assertion that prevents idle system sleep, or idle display sleep (which also
 /// keeps the system awake) when `display` is true. Returns 0 when the system refuses.
-@_cdecl("ldu_awake_begin")
+@_cdecl("forgetoys_awake_begin")
 public func lduAwakeBegin(_ display: Bool) -> UInt32 {
     var identifier: IOPMAssertionID = 0
     let type = display ? kIOPMAssertionTypePreventUserIdleDisplaySleep : kIOPMAssertionTypePreventUserIdleSystemSleep
     let result = IOPMAssertionCreateWithName(
         type as CFString,
         IOPMAssertionLevel(kIOPMAssertionLevelOn),
-        "Local Desktop Utilities Awake" as CFString,
+        "ForgeToys Awake" as CFString,
         &identifier
     )
     return result == kIOReturnSuccess ? identifier : 0
 }
 
-@_cdecl("ldu_awake_end")
+@_cdecl("forgetoys_awake_end")
 public func lduAwakeEnd(_ identifier: UInt32) {
     if identifier != 0 { IOPMAssertionRelease(identifier) }
 }
@@ -96,7 +96,7 @@ private var activeSampler: NSColorSampler?
 /// Shows the system color sampler (with its magnifying loupe). Reports extended sRGB
 /// components so colors outside sRGB (for example Display P3) are not silently clipped; the
 /// last flag says whether the sampled color was outside sRGB. Cancelling reports false.
-@_cdecl("ldu_sample_color")
+@_cdecl("forgetoys_sample_color")
 public func lduSampleColor(_ callback: @escaping LduColorCallback) {
     guard activeSampler == nil else { callback(false, 0, 0, 0, 0, false); return }
     let sampler = NSColorSampler()
@@ -116,7 +116,7 @@ public func lduSampleColor(_ callback: @escaping LduColorCallback) {
 // MARK: Clipboard
 
 /// Replaces the general pasteboard contents with plain text. Called only after a user action.
-@_cdecl("ldu_copy_text")
+@_cdecl("forgetoys_copy_text")
 public func lduCopyText(_ text: UnsafePointer<CChar>) -> Bool {
     let pasteboard = NSPasteboard.general
     pasteboard.clearContents()

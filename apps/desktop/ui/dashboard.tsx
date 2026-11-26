@@ -2,6 +2,7 @@
 // Settings shell: title bar with search, NavigationView pane, page frame.
 // Pane modes follow the upstream ShellPage thresholds: expanded at 1008px and wider,
 // compact from 641px, hidden below that with an overlay toggle.
+import brandMark from "./assets/small.svg?no-inline";
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Route, type SearchEntry, categories, search, searchIndex, utilityIcons } from "./catalog";
 import { Icon, InfoBar, Tooltip } from "./controls";
@@ -282,8 +283,8 @@ export function Dashboard({ bridge, initialRoute = "dashboard" }: { bridge: Desk
               </button>
             </Tooltip>
           )}
-          <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span>
-          <span className="brand-name">Local Desktop Utilities</span>
+          <img className="brand-mark" src={brandMark} alt="" />
+          <span className="brand-name">ForgeToys</span>
         </div>
         {snapshot && <SearchBox entries={entries} platform={platform}
           onChoose={(entry) => navigate(entry.route, entry.target)}

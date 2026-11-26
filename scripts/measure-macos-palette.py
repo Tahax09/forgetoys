@@ -25,7 +25,7 @@ def run(binary, cycles):
         path = config / "settings.json"
         path.write_text(json.dumps(settings))
         path.chmod(0o600)
-        env = {**os.environ, "LDU_MEASURE_DIR": scratch, "LDU_MEASURE_PALETTE": str(cycles)}
+        env = {**os.environ, "FORGETOYS_MEASURE_DIR": scratch, "FORGETOYS_MEASURE_PALETTE": str(cycles)}
         proc = subprocess.Popen([str(binary)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         lines = queue.Queue()
         threading.Thread(target=lambda: [lines.put((time.monotonic(), l.strip())) for l in proc.stdout], daemon=True).start()

@@ -18,9 +18,9 @@ docker run --rm --mount "type=bind,source=$PWD,target=/src,readonly" \
   dpkg-query -W -f="\${Package} \${Version}\n" libwebkit2gtk-4.1-0 libgtk-3-0
   mkdir -p /work && cd /work
   tar -C /src --exclude=./target --exclude=./apps/desktop/node_modules --exclude=./.git -cf - . | tar -xf -
-  CARGO_TARGET_DIR=/cache/target cargo build -p ldu-desktop --release --locked --features measurement
+  CARGO_TARGET_DIR=/cache/target cargo build -p forgetoys-desktop --release --locked --features measurement
   cargo test --workspace --locked --target-dir /cache/target
   # The WebKit sandbox needs user namespaces that this disposable container does not grant.
   export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 XDG_SESSION_TYPE=x11 NO_AT_BRIDGE=1
-  dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" python3 scripts/verify-macos-webview.py /cache/target/release/ldu-desktop
+  dbus-run-session -- xvfb-run -a -s "-screen 0 1280x800x24" python3 scripts/verify-macos-webview.py /cache/target/release/forgetoys
 '
