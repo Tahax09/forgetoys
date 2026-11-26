@@ -1,0 +1,27 @@
+{
+  "fill": {
+    "solid": "extended-srgb:0.94510,0.96078,0.97647,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Toolbox.svg",
+          "name": "Toolbox",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

@@ -53,3 +53,9 @@ Command Palette, Awake and Color Picker reimplement behavior documented by the p
 | gio, glib, gtk, gdk 0.18 (now direct, Linux only) | MIT | Desktop entries, portals over D-Bus, clipboard; already in the graph |
 
 The SPDX source inventory was regenerated with local Syft: 454 packages.
+
+## ForgeToys identity assets
+
+The ForgeToys toolbox artwork and editable lockups were supplied for this project. The master SVG remains unchanged and the platform exports derive from it or from the supplied simplified mark. Preserve these attribution records when repackaging.
+
+`branding/fonts/Manrope.ttf` is Manrope, copyright 2018 The Manrope Project Authors, under SIL Open Font License 1.1 (SPDX `OFL-1.1`). It is used for the wordmarks and is not bundled in the application. The observed Google Fonts Git blob for the variable font was `75274da58537d6123b14f2cd0c355ad4681fc2b3`. [Manrope source](https://github.com/google/fonts/tree/main/ofl/manrope) · [Full font license](branding/fonts/OFL.txt) · [Brand assets](branding/README.md)

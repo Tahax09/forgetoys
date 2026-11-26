@@ -1,0 +1,20 @@
+{
+  "light": {
+    "text": 17.85,
+    "textMuted": 7.58,
+    "accent": 6.7,
+    "success": 5.48,
+    "error": 6.29,
+    "warning": 7.09,
+    "info": 7.56
+  },
+  "dark": {
+    "text": 17.85,
+    "textMuted": 12.02,
+    "accent": 9.9,
+    "success": 11.71,
+    "error": 9.44,
+    "warning": 12.38,
+    "info": 12.32
+  }
+}

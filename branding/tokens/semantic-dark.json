@@ -1,0 +1,12 @@
+{
+  "surface": "#0F172A",
+  "surfaceAlt": "#1E293B",
+  "text": "#FFFFFF",
+  "textMuted": "#CBD5E1",
+  "border": "#94A3B8",
+  "accent": "#93C5FD",
+  "success": "#6EE7B7",
+  "error": "#FDA4AF",
+  "warning": "#FCD34D",
+  "info": "#67E8F9"
+}
