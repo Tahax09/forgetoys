@@ -55,7 +55,8 @@ def main():
                     except FileNotFoundError:
                         time.sleep(0.15)
                         continue
-                    if settings["appearance"] == "light":
+                    # Identity import copies the v0 fixture before the store rewrites it.
+                    if settings["version"] != 0 and settings["appearance"] == "light":
                         assert settings["version"] == 2
                         assert legacy_settings.read_bytes() == original_settings
                         archives = list((root / "config").glob("settings-v0-*.json"))

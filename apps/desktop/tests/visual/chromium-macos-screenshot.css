@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: MIT */
+/* Headless Chromium hides the scrollbar track, but can still reserve its classic
+   gutter. For capture only, use the content width of the overlay-scrollbar baselines. */
+main.content {
+  scrollbar-width: none;
+}

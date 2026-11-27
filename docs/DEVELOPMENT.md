@@ -18,7 +18,7 @@ The first install and compiler setup may fetch dependencies. The built app opera
 
 ## Runtime checks
 
-- Run `npm run test:visual` from `apps/desktop` after installing the Playwright Chromium and WebKit binaries. Check both presentations, keyboard operation, and axe results. macOS Chromium uses overlay scrollbars for the existing screenshots. Inspect `rendering-environment.json` and the browser traces in `test-results` when classifying baseline differences.
+- Run `npm run test:visual` from `apps/desktop` after installing the Playwright Chromium and WebKit binaries. Check both presentations, keyboard operation, and axe results. The macOS Chromium screenshot stylesheet normalizes the main content gutter to match the existing overlay-scrollbar baselines. Layout and interaction assertions exercise the browser's regular scrollbar layout. Inspect `rendering-environment.json` and the browser traces in `test-results` when classifying baseline differences.
 - For real WKWebView evidence, build `cargo build -p forgetoys-desktop --release --locked --features measurement`, then run `python3 scripts/verify-macos-webview.py target/release/forgetoys`. Measurement builds are for verification. Provide a local graphical session and use disposable files.
 - Native manual checks include the file chooser, interactive color sampling, VoiceOver and system accessibility preferences. Linux desktop checks cover the local compositor, portals, keyboard and Orca. Preserve failure output and label evidence as native, translated, VM, container/Xvfb, cross-build or hosted CI. [macOS checklist](testing/MACOS_MANUAL_CHECKLIST.md) · [Platform matrix](testing/PLATFORM_MATRIX.md)
 

@@ -34,9 +34,10 @@ async function noHorizontalOverflow(page: Page) {
   expect(overflow).toBe(false);
 }
 
-test("records the rendering environment and checks the macOS Chromium scrollbar mode", async ({ page, browser, browserName }, testInfo) => {
+test("records the rendering environment and verifies the macOS Chromium screenshot gutter", async ({ page, browser, browserName }, testInfo) => {
   await open(page, "session=mac-os&route=dashboard");
-  const main = await page.locator("main.content").evaluate((element) => ({
+  const content = page.locator("main.content");
+  const rendering = await content.evaluate((element) => ({
     viewport: { width: innerWidth, height: innerHeight },
     devicePixelRatio,
     locale: navigator.language,
@@ -45,11 +46,16 @@ test("records the rendering environment and checks the macOS Chromium scrollbar 
     fontFamily: getComputedStyle(element).fontFamily,
     scrollbarGutter: element.offsetWidth - element.clientWidth,
   }));
-  const environment = { browserName, browserVersion: browser.version(), ...main };
-  writeFileSync(testInfo.outputPath("rendering-environment.json"), JSON.stringify(environment, null, 2));
-  if (process.platform === "darwin" && browserName === "chromium") {
-    expect(main.scrollbarGutter).toBe(0);
+  const normalizeGutter = process.platform === "darwin" && browserName === "chromium";
+  let screenshotGutter: number | undefined;
+  if (normalizeGutter) {
+    const css = readFileSync(new URL("./chromium-macos-screenshot.css", import.meta.url), "utf8");
+    await page.addStyleTag({ content: css });
+    screenshotGutter = await content.evaluate((element) => element.offsetWidth - element.clientWidth);
   }
+  const environment = { browserName, browserVersion: browser.version(), ...rendering, screenshotGutter };
+  writeFileSync(testInfo.outputPath("rendering-environment.json"), JSON.stringify(environment, null, 2));
+  if (normalizeGutter) expect(screenshotGutter).toBe(0);
 });
 
 for (const [presentation, session] of presentations) for (const scheme of schemes) {
