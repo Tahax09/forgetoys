@@ -220,3 +220,20 @@ Draft PR #1 contains `988d108` and `23b7875`. All six checks finished on the pul
 The hosted Chromium diagnostics measured a 15 px gutter on both macOS architectures despite the overlay feature flag. All 44 PR failure images matched across architectures. The ARM64 images also matched the original hosted ARM64 and local forced-classic images at the existing comparator. The local follow-up normalizes only the main content gutter during macOS Chromium screenshot capture. The other assertions use the regular layout. All 214 local cases passed. All 107 Chromium cases also passed with classic scrollbars forced, and the diagnostic measured 15 px before normalization and 0 px for capture.
 
 The smoke driver now waits when its settings poll sees the version-0 fixture copied by identity import. The real local WKWebView smoke passed with the first poll deliberately made to observe that fixture. The existing final migration and smoke assertions still establish success. The separate Intel branch-push timeout remains unresolved. Failure images, traces, security output and smoke logs are retained under the ignored `artifacts/b7.1/hosted-rerun/` directory. The local follow-up needs an authorized push for hosted verification.
+
+### B7.1 hosted follow-up at ac394f5
+
+All six checks finished on both runs. Both macOS jobs selected Xcode 26.3 (17C529) and SDK 26.2, and both verified their Rust builds and development bundles. [Draft PR #1](https://github.com/Tahax09/forgetoys/pull/1) · [PR Verify](https://github.com/Tahax09/forgetoys/actions/runs/46070482865) · [Push Verify](https://github.com/Tahax09/forgetoys/actions/runs/46070477985)
+
+| Check | Hosted result |
+| --- | --- |
+| Repository | Passed on both runs. |
+| macOS ARM64 | Native WKWebView passed on both runs. Playwright passed 213 of 214 on both runs. |
+| macOS x86-64 | Playwright passed 213 of 214 on both runs. The native WKWebView smoke passed in 6.5 seconds on the push run. The PR run timed out after 60.1 seconds with the host still running. |
+| Linux ARM64 | Build, tests and Xvfb WebKitGTK smoke passed on both runs, including migration and persisted settings. |
+| Linux x86-64 | Build, tests and Xvfb WebKitGTK smoke passed on both runs, including migration and persisted settings. |
+| Security | Expected failure on GLib, proc-macro-error and Chrono. Linux production packaging remains blocked. |
+
+Hosted Chromium diagnostics measured a 15 px regular gutter and a 0 px screenshot gutter on both macOS architectures. All 44 earlier screenshot mismatches cleared. The stylesheet is scoped to screenshot assertions in macOS Chromium, and the viewport and overflow assertions still use the regular layout. The remaining mismatch was `macos-shortcut-dialog.png`. At the existing comparator, the local reduced-transparency reproduction matched both hosted actuals and the default transparency reproduction matched the existing baseline. The local follow-up explicitly checks the reduced-transparency styling and captures the baseline using the default preference. The local suite passed 214 of 214. The baseline files and comparison tolerances are unchanged.
+
+The Intel PR timeout is distinct from the previous settings polling exception. The measurement build took 52 seconds, and the smoke deadline expired after another 60.1 seconds. Buffered output showed `dashboard → awake → search → awake` and an installed macOS 15 native shell. The captured output lacks per-route elapsed time, the failing WebView assertion and a live stack sample. The follow-up harness records elapsed times for observed startup, route and settings events and captures process state and a bounded macOS stack sample before terminating a timed-out host. A normal local WKWebView run passed, and a deliberately shortened local timeout retained the requested process diagnostics and exited nonzero. The intermittent Intel smoke remains open. Run logs, phase timing, failure screenshots and traces are retained in the ignored `artifacts/b7.1/hosted-follow-up/` directory.
