@@ -43,6 +43,16 @@ jobs:
           rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy
           rustup default 1.100.0
           test "$(rustc -vV | sed -n 's/^host: //p')" = "$EXPECTED_TARGET"
+      - name: Select installed macOS 26 SDK
+        if: runner.os == 'macOS'
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          sdk_version=$(xcrun --sdk macosx --show-sdk-version)
+          test "${sdk_version%%.*}" -ge 26
+          printf 'DEVELOPER_DIR=%s\n' "$DEVELOPER_DIR" >> "$GITHUB_ENV"
       - name: Install Linux compile dependencies
         if: runner.os == 'Linux'
         run: |

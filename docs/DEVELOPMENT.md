@@ -2,7 +2,7 @@
 
 ## Local setup
 
-Install Rust 1.100 with rustfmt and Clippy, Node.js 22, and the host platform prerequisites. Use Xcode on macOS for the Swift adapter. Linux compilation needs the distro development packages for WebKitGTK 4.1, GTK 3 and librsvg. The verification workflow lists the packages used on its Ubuntu runners. Linux production builds remain blocked by RUSTSEC-2024-0429. [Verification workflow](../.github/workflows/verify.yml) · [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+Install Rust 1.100 with rustfmt and Clippy, Node.js 22, and the host platform prerequisites. Use Xcode with the macOS 26 SDK or newer for the Swift adapter. The packaged app's minimum remains macOS 14. Linux compilation needs the distro development packages for WebKitGTK 4.1, GTK 3 and librsvg. The verification workflow lists the packages used on its Ubuntu runners. Linux production builds remain blocked by RUSTSEC-2024-0429. [Verification workflow](../.github/workflows/verify.yml) · [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ```sh
 (cd apps/desktop && npm ci --ignore-scripts && npm run lint && npm test && npm run build)

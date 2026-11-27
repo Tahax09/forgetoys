@@ -180,3 +180,14 @@ Native Apple Silicon macOS 27.2.1, Xcode 27.2. The locked Cargo and npm dependen
 | Regression checks | Formatter, locked Clippy, 87 Rust tests with one ignored benchmark, seven frontend tests and both production builds passed. Chromium and WebKit passed all 212 Playwright checks. |
 | Preserved failures | Offline npm initially lacked the locked Vite archive. One Swift compile received the same cache path in two spellings and reported a duplicate Clang module, then crashed. A fresh canonical module-cache path passed. An unsealed development bundle failed signature resource verification and was retained in logs before ad hoc signing. |
 | Remaining qualification | Native Intel, Linux desktops, VoiceOver, Orca, manual macOS color sampling and file selection, native accessibility preferences and installed icon appearance remain pending. Linux production packaging stays blocked by RUSTSEC-2024-0429. |
+
+### First hosted B7 run
+
+[Verify run 45850419377](https://github.com/Tahax09/forgetoys/actions/runs/45850419377) ran on commit `47b94f0` on 26 November 2026. Diagnosis and the local workflow correction followed on 27 November 2026.
+
+| Job | Hosted result |
+| --- | --- |
+| Repository | Markdown, repository metadata, and YAML checks passed. |
+| Linux ARM64 and x86-64 | Both hosted jobs passed Rust and frontend checks and the real WebKitGTK smoke under Xvfb. Playwright exercised behavior and axe with the existing Linux snapshot policy. Linux compositor desktop and Orca qualification remain pending. |
+| macOS ARM64 and x86-64 | Both jobs failed on the same 44 screenshot comparisons against the existing macOS baselines. The sampled dashboard diff includes content text, icons and control positions. Baselines and tolerance remain intact. Both Swift compiles failed because the default SDK did not declare `WKWebView.obscuredContentInsets`. The local workflow selects preinstalled Xcode 26.3 for both macOS runners. The revised workflow awaits hosted verification. [ARM64 runner SDK inventory](https://github.com/actions/runner-images/blob/macos-15-arm64/20261118.0550/images/macos/macos-15-arm64-Readme.md) · [Intel runner SDK inventory](https://github.com/actions/runner-images/blob/main/images/macos/macos-15-Readme.md). |
+| Security | Failed on the existing GLib, `proc-macro-error`, and chrono advisory findings. License, source, dependency-boundary and secret checks passed. The run retained its security log and a 454-package SPDX 2.3 SBOM. RUSTSEC-2024-0429 continues to block Linux production packaging. |

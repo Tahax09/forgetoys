@@ -23,7 +23,7 @@ This repository contains development builds. The macOS app uses native chrome, i
 | --- | --- |
 | macOS ARM64 | ARM64 development bundle verified on native Apple Silicon, with separate packaged WKWebView smoke. Manual platform and VoiceOver qualification is pending. |
 | macOS x86-64 | Stage 3.1 ran under Rosetta. Native Intel qualification is pending. |
-| Linux ARM64 and x86-64 | Stage 3.1 desktop adapters were type-checked. Native X11 and Wayland desktops and Orca remain pending. Production packaging is blocked by RUSTSEC-2024-0429. |
+| Linux ARM64 and x86-64 | Hosted Rust and real WebKitGTK checks passed on both targets under Xvfb. Linux desktops and Orca remain pending. Production packaging is blocked by RUSTSEC-2024-0429. |
 | Windows | Future adapter. |
 
 [Full platform matrix](docs/testing/PLATFORM_MATRIX.md) · [About screen capture](docs/design/native/forgetoys-about.png) · [Roadmap](docs/ROADMAP.md)
