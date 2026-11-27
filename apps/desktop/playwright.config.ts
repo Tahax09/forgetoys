@@ -12,9 +12,25 @@ export default defineConfig({
   snapshotPathTemplate: "tests/visual/baselines/{platform}-{projectName}/{arg}{ext}",
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.002, animations: "disabled", caret: "hide" } },
   // Keep a trace for any failure so intermittent failures leave evidence (test-results/).
-  use: { baseURL: `http://127.0.0.1:${port}`, viewport: { width: 1280, height: 800 }, trace: "retain-on-failure" },
+  use: {
+    baseURL: `http://127.0.0.1:${port}`,
+    viewport: { width: 1280, height: 800 },
+    locale: "en-US",
+    colorScheme: "light",
+    trace: "retain-on-failure",
+  },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } },
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1280, height: 800 },
+        deviceScaleFactor: 1,
+        // The macOS baselines use overlay scrollbars. Classic Chromium scrollbars
+        // reserve a gutter even when Playwright's headless shell hides the track.
+        launchOptions: process.platform === "darwin" ? { args: ["--enable-features=OverlayScrollbar"] } : {},
+      },
+    },
     { name: "webkit", use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } },
   ],
   webServer: {

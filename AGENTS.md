@@ -14,6 +14,7 @@ Independent, local-first desktop utility suite for macOS and Linux (ARM64 and x8
 - Stage 2: Batch Rename, Image Resizer and Text Transformations implemented; Color Picker portable math implemented (UI, sampling, clipboard, history in Stage 3). Not qualified: same pending gates plus Linux execution of the new file paths. Linux production stays blocked by RUSTSEC-2024-0429. See [utility records](docs/utilities/README.md) and [Stage 2 evidence](docs/testing/PLATFORM_MATRIX.md#stage-2-portable-utilities--25-november-2026).
 - Stage 3: Command Palette, Awake and Color Picker implemented; verified on macOS ARM64 and x86-64 under Rosetta; Linux type-checked only. Pending gates: interactive color sampling, native file panel, VoiceOver, Orca, Linux desktops, native Intel, hosted CI. See [Stage 3 evidence](docs/testing/PLATFORM_MATRIX.md#stage-3-native-productivity-utilities--26-november-2026). Stage 3.1 (native runtime qualification): macOS re-verified (ARM64 native, x86-64 under Rosetta), portals for Wayland shortcuts, PickColor on X11 and the Linux file chooser added behind runtime detection (type-checked only), hidden palette released after 2 minutes, CI workflow prepared (no remote). Linux kept pending by user decision. Stage 3.1 evidence accepted at `976e4f4`.
 - ForgeToys: approved product identity and toolbox artwork, integrated with legacy data import. B7 verified the ARM64 development bundle and corrected the native sidebar heading contrast. Hosted Linux ARM64 and x86-64 passed under Xvfb. Hosted macOS and advisory checks failed. See [B7 evidence](docs/testing/PLATFORM_MATRIX.md#b7-packaging-and-sidebar-contrast--26-november-2026). External naming and platform qualification remain pending. Stage 4 stays pending. See [name availability](docs/DECISIONS.md#forgetoys-name-availability) and [current verification](docs/testing/PLATFORM_MATRIX.md#forgetoys-integration--26-november-2026).
+- B7.1: reproduced the 44 hosted macOS Chromium failures with classic scrollbars. Pinned overlay scrollbars for macOS Chromium snapshots and validated the SDK requirements locally. Hosted rerun and the required security gate remain pending. See [B7.1 evidence](docs/testing/PLATFORM_MATRIX.md#b71-hosted-ci-stabilization--27-november-2026).
 
 ## Architecture
 
@@ -57,7 +58,7 @@ Linux type-check without a Linux host: official Rust toolchain with Linux target
 
 ## Conventions
 
-- Conventional Commits, small, local only. Never push or create remotes.
+- Use small Conventional Commits on feature or fix branches. Changes to protected `main` go through pull requests with all six required Verify checks, including security. Obtain explicit authorization before pushing any branch, creating a pull request or changing remote settings. See [protected main workflow](docs/REPOSITORY.md#protected-main-workflow).
 - `// SPDX-License-Identifier: MIT` header on source files.
 - After each verified milestone, update docs with actual evidence and the Status section above.
 - Reports: concise, evidence-first.

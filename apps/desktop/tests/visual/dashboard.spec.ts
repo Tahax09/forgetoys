@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { type Page, expect, test } from "@playwright/test";
 
@@ -33,6 +33,24 @@ async function noHorizontalOverflow(page: Page) {
   const overflow = await page.evaluate(() => [...document.querySelectorAll("main, .titlebar")].some((el) => el.scrollWidth > el.clientWidth + 1));
   expect(overflow).toBe(false);
 }
+
+test("records the rendering environment and checks the macOS Chromium scrollbar mode", async ({ page, browser, browserName }, testInfo) => {
+  await open(page, "session=mac-os&route=dashboard");
+  const main = await page.locator("main.content").evaluate((element) => ({
+    viewport: { width: innerWidth, height: innerHeight },
+    devicePixelRatio,
+    locale: navigator.language,
+    dark: matchMedia("(prefers-color-scheme: dark)").matches,
+    forcedColors: matchMedia("(forced-colors: active)").matches,
+    fontFamily: getComputedStyle(element).fontFamily,
+    scrollbarGutter: element.offsetWidth - element.clientWidth,
+  }));
+  const environment = { browserName, browserVersion: browser.version(), ...main };
+  writeFileSync(testInfo.outputPath("rendering-environment.json"), JSON.stringify(environment, null, 2));
+  if (process.platform === "darwin" && browserName === "chromium") {
+    expect(main.scrollbarGutter).toBe(0);
+  }
+});
 
 for (const [presentation, session] of presentations) for (const scheme of schemes) {
   test.describe(`${presentation} ${scheme}`, () => {

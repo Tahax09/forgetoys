@@ -49,12 +49,23 @@ fn main() {
 fn build_native_shell() {
     println!("cargo:rerun-if-changed=native/Shell.swift");
     println!("cargo:rerun-if-changed=native/Utilities.swift");
+    println!("cargo:rerun-if-env-changed=DEVELOPER_DIR");
+    println!("cargo:rerun-if-env-changed=TOOLCHAINS");
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let arch = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
         Ok("aarch64") => "arm64",
         Ok("x86_64") => "x86_64",
         other => panic!("unsupported macOS architecture {other:?}"),
     };
+    let sdk_version = output(Command::new("xcrun").args(["--sdk", "macosx", "--show-sdk-version"]));
+    let sdk_major = sdk_version
+        .split('.')
+        .next()
+        .and_then(|major| major.parse::<u32>().ok());
+    assert!(
+        sdk_major.is_some_and(|major| major >= 26),
+        "ForgeToys needs the macOS 26 SDK or later to compile the native shell (selected SDK: {sdk_version}). Set DEVELOPER_DIR to a compatible Xcode installation."
+    );
     let sdk = output(Command::new("xcrun").args(["--sdk", "macosx", "--show-sdk-path"]));
     let status = Command::new("xcrun")
         .args([
