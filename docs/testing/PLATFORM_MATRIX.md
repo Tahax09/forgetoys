@@ -257,9 +257,24 @@ Hosted macOS Chromium reported reduced transparency and a 15 px regular gutter. 
 
 Both Intel hosts ran macOS 15.7.9. They observed settings v2 at +0.51 s (PR) and +0.33 s (push), installed the native shell and reported `dashboard → awake → search → awake`. The last route was observed at +4.79 s and +3.20 s. Both hosts were still alive at the 60.2 s and 60.1 s deadlines, with 2.61 s and 1.40 s of process CPU time. The one-second samples showed the main thread waiting for AppKit events. This places the stall after settings migration and near native navigation. The samples do not identify the failed WebView assertion or establish the timeout's cause. The 6.5 s Intel pass at `ac394f5` establishes that the smoke can pass on that runner class.
 
-A local AppKit and SwiftUI probe on macOS 27.2.1 reproduced a native navigation callback when the unmodified shell reflected the web route `awake` into the sidebar. The local fix uses an explicit sidebar selection binding, so reflected routes update selection and title without sending a navigation callback. The same probe confirmed that reflected routes no longer emit a callback and an explicit sidebar selection still sends one. Swift type-checked for both macOS architectures. The real local ARM64 WKWebView smoke passed in 2.8 s, with navigation continuing from Search to Color Picker and General. Frontend, Rust and repository checks passed. Hosted Intel behavior after this fix is unverified. The Intel timeout remains a dedicated reliability blocker, and B7.1 stays open. Stage 4 development stays pending under the [roadmap readiness criteria](../ROADMAP.md#branding-and-repository-readiness).
+A local AppKit and SwiftUI probe on macOS 27.2.1 reproduced a native navigation callback when the unmodified shell reflected the web route `awake` into the sidebar. Commit `a83ff68` uses an explicit sidebar selection binding, so reflected routes update selection and title without sending a navigation callback. The same probe confirmed that reflected routes no longer emit a callback and an explicit sidebar selection still sends one. Swift type-checked for both macOS architectures. The real local ARM64 WKWebView smoke passed in 2.8 s, with navigation continuing from Search to Color Picker and General. Frontend, Rust and repository checks passed. The [hosted follow-up at `a83ff68`](#b71-hosted-follow-up-at-a83ff68) passed both Intel smokes. Intel reliability remains open based on the earlier intermittent failures and limited post-fix sample.
 
 The ignored `artifacts/b7.1/hosted-24c4dc2/` directory retains the two Intel native logs, phase times, process states, bounded stack samples, rendering results and local reproduction. The smoke deadlines and the required Verify jobs were preserved.
+
+### B7.1 hosted follow-up at a83ff68
+
+On 28 November 2026, the authorized stabilization branch push updated draft PR #1 to `a83ff6818aa09170c97394fbaf19bb08573cd4ff` against protected `main` at `47b94f057a3e8ffd7c6b888e9bc2b3707ffe70e5`. Both Verify runs completed five passing checks and the expected required security failure. [Draft PR #1](https://github.com/Tahax09/forgetoys/pull/1) · [PR Verify](https://github.com/Tahax09/forgetoys/actions/runs/46138421729) · [Push Verify](https://github.com/Tahax09/forgetoys/actions/runs/46138417577)
+
+| Check | PR and push results |
+| --- | --- |
+| Repository | Passed both. |
+| macOS ARM64 | Xcode 26.3 (17C529), SDK 26.2, 214/214 Playwright and Rust checks plus development bundle passed on both. Native WKWebView smokes completed in 3.4 s and 3.2 s. |
+| macOS x86-64 | Xcode 26.3 (17C529), SDK 26.2, 214/214 Playwright and Rust checks plus development bundle passed on both. Native WKWebView smokes completed in 5.0 s and 6.4 s. |
+| Linux ARM64 | Builds and 214/214 Playwright tests passed on both, with snapshots disabled by the existing Linux workflow. WebKitGTK Xvfb smokes completed in 2.6 s and 2.9 s, including settings migration. |
+| Linux x86-64 | Builds and 214/214 Playwright tests passed on both, with snapshots disabled by the existing Linux workflow. WebKitGTK Xvfb smokes completed in 2.9 s and 2.8 s, including settings migration. |
+| Security | GLib, proc-macro-error and Chrono findings remain visible. The required check blocks merge, and RUSTSEC-2024-0429 blocks Linux production packaging. |
+
+The Intel timeout did not recur. Both Intel smokes observed settings v2 and progressed through `dashboard → awake → search → color-picker → general`. The two passes share a single commit and do not establish reliability across runner sessions. Prior failure diagnostics remain with the [Intel reliability blocker](#intel-wkwebview-reliability-blocker). Full macOS, Linux and security logs, the Intel artifacts and run metadata are retained under `artifacts/b7.1/hosted-a83ff68/`. Routine B7.1 stabilization is accepted as complete. Intel reliability, security, merge and release qualification remain open.
 
 ## Stage 4.1 Quick Preview
 
