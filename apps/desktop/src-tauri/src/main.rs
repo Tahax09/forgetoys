@@ -3,6 +3,7 @@ mod awake_service;
 mod hotkeys;
 mod ipc;
 mod local_log;
+mod locksmith_work;
 #[cfg(feature = "measurement")]
 mod measure;
 mod native;
@@ -63,7 +64,7 @@ pub struct RouteRequest {
 }
 
 /// Every registered utility runs on demand: no background instance, work only on request.
-fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 8] {
+fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 9] {
     [
         (
             UtilityId::BatchRename,
@@ -76,6 +77,7 @@ fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 8] {
         (UtilityId::ColorPicker, on_demand),
         (UtilityId::QuickPreview, on_demand),
         (UtilityId::TextExtractor, on_demand),
+        (UtilityId::FileLocksmith, on_demand),
     ]
 }
 
@@ -188,6 +190,11 @@ impl AppState {
         });
         #[cfg(target_os = "linux")]
         let portals = platform::apply_portals(&mut capabilities, session, portal::probe());
+        capabilities.push(CapabilityStatus {
+            capability: Capability::FileInspection,
+            state: CapabilityState::Available,
+            detail: "Read-only inspection of observable same-user processes.",
+        });
         let mut runtime = Runtime::with_factories(factories());
         for status in &capabilities {
             runtime.set_capability(status.capability, status.state);
@@ -417,6 +424,7 @@ fn dashboard(app: &AppHandle) -> tauri::Result<()> {
             if let Ok(mut state) = drop_app.state::<Mutex<AppState>>().lock() {
                 state.work.stop(work::DropTarget::QuickPreview);
                 state.work.stop(work::DropTarget::TextExtractor);
+                state.work.stop(work::DropTarget::FileLocksmith);
             }
         }
         _ => {}
@@ -514,17 +522,22 @@ pub fn on_action(app: &AppHandle, action: forgetoys_core::shortcut::Action) {
 }
 
 /// Opens the native file panel. Returns false where no panel is available (Linux uses drops).
-pub fn choose_files(window: &tauri::WebviewWindow, target: work::DropTarget, epoch: u64) -> bool {
+pub fn choose_files(
+    window: &tauri::WebviewWindow,
+    target: work::DropTarget,
+    epoch: u64,
+    directory: bool,
+) -> bool {
     #[cfg(target_os = "macos")]
-    return native_shell::choose_files(window, target, epoch);
+    return native_shell::choose_files(window, target, epoch, directory);
     #[cfg(target_os = "linux")]
     {
         // XDG FileChooser portal: the desktop shows its own dialog.
         let app = window.app_handle().clone();
-        let folders = target == work::DropTarget::BatchRename;
+        let folders = directory || target == work::DropTarget::BatchRename;
         portal::open_files(
             folders,
-            !target.scoped_selection(),
+            target.multiple_selection(),
             Box::new(move |paths| {
                 if !paths.is_empty() {
                     let handle = app.clone();
@@ -538,7 +551,7 @@ pub fn choose_files(window: &tauri::WebviewWindow, target: work::DropTarget, epo
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        let _ = (window, target, epoch);
+        let _ = (window, target, epoch, directory);
         false
     }
 }
@@ -560,7 +573,7 @@ pub fn shell_select(window: &tauri::WebviewWindow, route: &'static str) -> bool 
     false
 }
 
-pub const SHELL_ROUTES: [&str; 12] = [
+pub const SHELL_ROUTES: [&str; 13] = [
     "dashboard",
     "general",
     "awake",
@@ -571,6 +584,7 @@ pub const SHELL_ROUTES: [&str; 12] = [
     "image-resizer",
     "quick-preview",
     "text-extractor",
+    "file-locksmith",
     "diagnostics",
     "search",
 ];
@@ -643,6 +657,9 @@ fn main() {
             ipc::ocr_start,
             ipc::ocr_cancel,
             ipc::ocr_copy,
+            ipc::locksmith_start,
+            ipc::locksmith_status,
+            ipc::locksmith_cancel,
             ipc::set_shortcut,
             ipc::palette_open,
             ipc::take_route,

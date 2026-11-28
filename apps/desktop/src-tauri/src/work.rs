@@ -28,11 +28,19 @@ pub enum DropTarget {
     ImageResizer,
     QuickPreview,
     TextExtractor,
+    FileLocksmith,
 }
 
 impl DropTarget {
     pub fn scoped_selection(self) -> bool {
-        matches!(self, Self::QuickPreview | Self::TextExtractor)
+        matches!(
+            self,
+            Self::QuickPreview | Self::TextExtractor | Self::FileLocksmith
+        )
+    }
+
+    pub fn multiple_selection(self) -> bool {
+        !matches!(self, Self::QuickPreview | Self::TextExtractor)
     }
 
     pub fn utility(self) -> UtilityId {
@@ -41,6 +49,7 @@ impl DropTarget {
             Self::ImageResizer => UtilityId::ImageResizer,
             Self::QuickPreview => UtilityId::QuickPreview,
             Self::TextExtractor => UtilityId::TextExtractor,
+            Self::FileLocksmith => UtilityId::FileLocksmith,
         }
     }
 }
@@ -52,6 +61,7 @@ pub struct Work {
     rename_selection: Selection,
     pub preview: crate::preview_work::PreviewWork,
     pub ocr: crate::ocr_work::Work,
+    pub locksmith: crate::locksmith_work::Work,
     rename_plan: Option<(u64, Plan)>,
     rename_cancel: Arc<AtomicBool>,
     resize_selection: Vec<PathBuf>,
@@ -113,7 +123,11 @@ impl Work {
 
     pub fn set_drop_target(&mut self, target: Option<DropTarget>) {
         if self.drop_target != target {
-            for scoped in [DropTarget::QuickPreview, DropTarget::TextExtractor] {
+            for scoped in [
+                DropTarget::QuickPreview,
+                DropTarget::TextExtractor,
+                DropTarget::FileLocksmith,
+            ] {
                 if self.drop_target == Some(scoped) || target == Some(scoped) {
                     self.selection_epoch += 1;
                     self.clear(scoped);
@@ -158,6 +172,10 @@ impl Work {
                 self.ocr.select(paths);
                 Ok(self.ocr_summary())
             }
+            DropTarget::FileLocksmith => {
+                self.locksmith.select(paths);
+                Ok(self.locksmith_summary())
+            }
         }
     }
 
@@ -170,6 +188,16 @@ impl Work {
             DropTarget::ImageResizer => self.resize_selection.clear(),
             DropTarget::QuickPreview => self.preview.clear(),
             DropTarget::TextExtractor => self.ocr.clear(),
+            DropTarget::FileLocksmith => self.locksmith.clear(),
+        }
+    }
+
+    pub fn locksmith_summary(&self) -> SelectionSummary {
+        let names = self.locksmith.names();
+        SelectionSummary {
+            count: names.len(),
+            skipped: 0,
+            names,
         }
     }
 
@@ -334,6 +362,7 @@ impl Work {
             }
             DropTarget::QuickPreview => self.preview.clear(),
             DropTarget::TextExtractor => self.ocr.clear(),
+            DropTarget::FileLocksmith => self.locksmith.clear(),
         }
         if self.drop_target == Some(target) {
             self.set_drop_target(None);
@@ -345,6 +374,7 @@ impl Work {
         self.stop(DropTarget::ImageResizer);
         self.stop(DropTarget::QuickPreview);
         self.stop(DropTarget::TextExtractor);
+        self.stop(DropTarget::FileLocksmith);
     }
 }
 

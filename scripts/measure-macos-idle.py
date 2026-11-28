@@ -9,7 +9,7 @@ to settle, then samples CPU time of the host and the WebKit helpers it started o
 import argparse, json, os, re, subprocess, tempfile, threading, queue, time
 from pathlib import Path
 
-UTILITIES = ["command-palette", "batch-rename", "image-resizer", "text-transformations", "awake", "color-picker", "quick-preview", "text-extractor"]
+UTILITIES = ["command-palette", "batch-rename", "image-resizer", "text-transformations", "awake", "color-picker", "quick-preview", "text-extractor", "file-locksmith"]
 
 
 def ps():
@@ -46,13 +46,20 @@ def main():
     utility_mode = parser.add_mutually_exclusive_group()
     utility_mode.add_argument("--stage3", action="store_true", help="enable Command Palette, Awake and Color Picker; open the palette once")
     utility_mode.add_argument("--ocr", action="store_true", help="enable Text Extractor and leave it unused")
+    utility_mode.add_argument("--locksmith", action="store_true", help="enable File Locksmith and leave it unused")
     parser.add_argument("--release", type=int, default=600, help="seconds before the hidden palette is released (measurement builds)")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ldu-idle-") as scratch:
         config = Path(scratch) / "config"
         config.mkdir(mode=0o700)
-        enabled = {"command-palette", "awake", "color-picker"} if options.stage3 else {"text-extractor"} if options.ocr else set()
-        settings = {"version": 4, "appearance": "system", "menu_bar": False, "utilities": {u: u in enabled for u in UTILITIES},
+        enabled = set()
+        if options.stage3:
+            enabled = {"command-palette", "awake", "color-picker"}
+        if options.ocr:
+            enabled = {"text-extractor"}
+        if options.locksmith:
+            enabled = {"file-locksmith"}
+        settings = {"version": 5, "appearance": "system", "menu_bar": False, "utilities": {u: u in enabled for u in UTILITIES},
                     "shortcuts": {"command-palette": {"mode": "default"}, "color-picker": {"mode": "default"}},
                     "awake": {"minutes": 60, "keep_display": False}, "color_picker": {"history_enabled": False, "history": []}}
         path = config / "settings.json"
@@ -83,6 +90,7 @@ def main():
         result = {
             "stage3_enabled": options.stage3,
             "ocr_enabled": options.ocr,
+            "locksmith_enabled": options.locksmith,
             "palette_opened_once": palette,
             "window_s": round(end - start, 1),
             "cpu_pct_one_core": round(100 * cpu / (end - start), 3),

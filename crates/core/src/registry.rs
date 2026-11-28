@@ -12,6 +12,7 @@ pub enum UtilityId {
     ColorPicker,
     QuickPreview,
     TextExtractor,
+    FileLocksmith,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Eq, Ord, PartialEq, PartialOrd)]
@@ -20,6 +21,7 @@ pub enum Capability {
     AppCatalog,
     SelectedFiles,
     OfflineOcr,
+    FileInspection,
     Clipboard,
     IdleInhibit,
     ManualColorEntry,
@@ -60,7 +62,7 @@ pub struct Utility {
 use Capability as C;
 use UtilityId as U;
 
-pub const UTILITIES: [Utility; 8] = [
+pub const UTILITIES: [Utility; 9] = [
     Utility {
         id: U::CommandPalette,
         name: "Command Palette",
@@ -131,6 +133,14 @@ pub const UTILITIES: [Utility; 8] = [
         optional: &[C::SelectedFiles, C::Clipboard],
         implementation_stage: 4,
     },
+    Utility {
+        id: U::FileLocksmith,
+        name: "File Locksmith",
+        description: "See which processes have references to selected files and folders.",
+        required: &[C::SelectedFiles, C::FileInspection],
+        optional: &[],
+        implementation_stage: 4,
+    },
 ];
 
 pub fn utility(id: UtilityId) -> &'static Utility {
@@ -154,7 +164,7 @@ mod tests {
             assert_eq!(serde_json::from_str::<UtilityId>(&json).unwrap(), item.id);
             assert!(names.insert(json));
         }
-        assert_eq!(names.len(), 8);
+        assert_eq!(names.len(), 9);
         assert!(serde_json::from_str::<UtilityId>("\"external\"").is_err());
     }
 

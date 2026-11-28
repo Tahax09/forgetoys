@@ -43,6 +43,7 @@ export interface PageProps {
 
 const QuickPreviewTool = lazy(() => import("./preview-tool"));
 const TextExtractorTool = lazy(() => import("./ocr-tool"));
+const FileLocksmithTool = lazy(() => import("./locksmith-tool"));
 
 const tools: Partial<Record<UtilityId, (props: SettingsToolProps) => ReactNode>> = {
   "text-transformations": TextTransformationsTool,
@@ -51,6 +52,7 @@ const tools: Partial<Record<UtilityId, (props: SettingsToolProps) => ReactNode>>
   "command-palette": CommandPaletteTool,
   awake: AwakeTool,
   "color-picker": ColorPickerTool,
+  "file-locksmith": (props) => <Suspense fallback={<p role="status">Loading File Locksmith…</p>}><FileLocksmithTool {...props} /></Suspense>,
   "text-extractor": (props) => <Suspense fallback={<p role="status">Loading Text Extractor…</p>}><TextExtractorTool {...props} /></Suspense>,
   "quick-preview": (props) => <Suspense fallback={<p role="status">Loading Quick Preview…</p>}><QuickPreviewTool {...props} /></Suspense>,
 };
@@ -208,7 +210,7 @@ export function GeneralPage({ snapshot, heading, busy, setAppearance, setMenuBar
 
 export function DiagnosticsPage({ snapshot, heading, busy, refresh }: PageProps) {
   const capabilities = (Object.keys(capabilityNames) as Capability[]).filter((capability) => (
-    capability !== "offline-ocr" || snapshot.capabilities.some((status) => status.capability === capability)
+    !["offline-ocr", "file-inspection"].includes(capability) || snapshot.capabilities.some((status) => status.capability === capability)
   ));
   return (
     <div className="page">

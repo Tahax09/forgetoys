@@ -213,6 +213,7 @@ public typealias LduFilesCallback = @convention(c) (UInt8, UInt64, UnsafePointer
 public func lduChooseFiles(
     _ window: UnsafeMutableRawPointer,
     _ target: UInt8,
+    _ files: Bool,
     _ folders: Bool,
     _ multiple: Bool,
     _ epoch: UInt64,
@@ -220,7 +221,7 @@ public func lduChooseFiles(
 ) {
     let window = Unmanaged<NSWindow>.fromOpaque(window).takeUnretainedValue()
     let panel = NSOpenPanel()
-    panel.canChooseFiles = true
+    panel.canChooseFiles = files
     panel.canChooseDirectories = folders
     panel.allowsMultipleSelection = multiple
     panel.resolvesAliases = false

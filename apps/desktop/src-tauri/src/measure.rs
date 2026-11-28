@@ -118,6 +118,10 @@ pub fn qa_drops(app: &AppHandle) {
         ("FORGETOYS_MEASURE_DROP_RESIZE", DropTarget::ImageResizer),
         ("FORGETOYS_MEASURE_DROP_PREVIEW", DropTarget::QuickPreview),
         ("FORGETOYS_MEASURE_DROP_OCR", DropTarget::TextExtractor),
+        (
+            "FORGETOYS_MEASURE_DROP_LOCKSMITH",
+            DropTarget::FileLocksmith,
+        ),
     ] {
         let Some(dir) = std::env::var_os(variable).map(PathBuf::from) else {
             continue;

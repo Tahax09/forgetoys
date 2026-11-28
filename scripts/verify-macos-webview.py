@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Run the release WKWebView smoke against a disposable settings store."""
 import json
+from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
 import subprocess
@@ -44,9 +45,21 @@ def report_process(host, root, mac):
             print("Smoke host stack sample unavailable.", flush=True)
 
 
+@contextmanager
+def hold_file(path):
+    fixture = "import sys; a=open(sys.argv[1], 'rb'); b=open(sys.argv[1], 'rb'); print('ready', flush=True); sys.stdin.read()"
+    with subprocess.Popen([sys.executable, "-c", fixture, str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as holder:
+        try:
+            assert holder.stdout.readline() == b"ready\n"
+            yield holder
+        finally:
+            holder.stdin.close()
+            holder.wait(timeout=5)
+
+
 def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
-    with tempfile.TemporaryDirectory(prefix="ldu-native-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="ldu-native-") as scratch, ExitStack() as holders:
         root = Path(scratch)
         env = {**os.environ, "FORGETOYS_MEASURE_DIR": scratch, "FORGETOYS_MEASURE_QA": "1"}
         legacy_config = root / "legacy" / "config"
@@ -73,6 +86,12 @@ def main():
         env["FORGETOYS_MEASURE_DROP_PREVIEW"] = str(preview_dir.resolve())
         env["FORGETOYS_MEASURE_DROP_RENAME"] = str(rename_dir)
         env["FORGETOYS_MEASURE_DROP_RESIZE"] = str(resize_dir)
+        locksmith_dir = root / "drop-locksmith"
+        locksmith_dir.mkdir()
+        held = locksmith_dir / "held.txt"
+        held.write_text("synthetic lock inspection")
+        holders.enter_context(hold_file(held))
+        env["FORGETOYS_MEASURE_DROP_LOCKSMITH"] = str(locksmith_dir.resolve())
         # The smoke copies a color explicitly; keep and restore the user's clipboard.
         mac = sys.platform == "darwin"
         if mac:
@@ -104,12 +123,12 @@ def main():
                         time.sleep(0.15)
                         continue
                     version = settings["version"]
-                    if version in (0, 4) and version != last_version:
+                    if version in (0, 5) and version != last_version:
                         print(f"Smoke +{time.monotonic() - started:.2f}s observed settings v{version}", flush=True)
                         last_version = version
                     # Identity import copies the v0 fixture before the store rewrites it.
                     if version != 0 and settings["appearance"] == "light":
-                        assert version == 4
+                        assert version == 5
                         assert legacy_settings.read_bytes() == original_settings
                         archives = list((root / "config").glob("settings-v0-*.json"))
                         assert len(archives) == 1 and archives[0].read_bytes() == original_settings, archives
@@ -126,7 +145,7 @@ def main():
                         assert not settings["menu_bar"]
                         events = (root / "state/events.jsonl").read_text()
                         # Unknown utility, extra field, extra text field and smuggled paths (the ACL stops palette commands earlier).
-                        assert events.count("rejected-ipc") == (5 if mac else 4), events.count("rejected-ipc")
+                        assert events.count("rejected-ipc") == (6 if mac else 5), events.count("rejected-ipc")
                         assert sorted(p.name for p in rename_dir.iterdir()) == ["Image One.txt", "Image Two.txt"], list(rename_dir.iterdir())
                         assert (rename_dir / "Image One.txt").read_text() == "photo one.txt"
                         assert sorted(p.name for p in resize_dir.iterdir()) == ["pixel (Thumb).png", "pixel.png"], list(resize_dir.iterdir())
@@ -142,7 +161,7 @@ def main():
                         if mac:
                             assert "ForgeToys Awake" not in assertions(), "assertion released on quit"
                         print(f"Smoke completed in {time.monotonic() - started:.1f} s.")
-                        print("Native WebView passed focus, native IPC, Stage 2 and 3 commands (real hot key registration, IOPM assertion held and released on quit, explicit copy), Quick Preview raster and disable cleanup, Text Extractor on macOS, shortcut dialog, theme, CSP and persisted settings checks.")
+                        print("Native WebView passed focus, native IPC, Stage 2 and 3 commands (real hot key registration, IOPM assertion held and released on quit, explicit copy), Quick Preview raster and disable cleanup, Text Extractor on macOS, File Locksmith, shortcut dialog, theme, CSP and persisted settings checks.")
                         return
                     time.sleep(0.15)
                 elapsed = time.monotonic() - started

@@ -6,8 +6,8 @@
   function assert(condition, description) {
     if (!condition) throw new Error(description);
   }
-  async function waitFor(check, description = "dashboard did not settle") {
-    for (let attempt = 0; attempt < 60; attempt += 1) {
+  async function waitFor(check, description = "dashboard did not settle", attempts = 60) {
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
       if (check()) return;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
@@ -27,7 +27,7 @@
 
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const snapshot = await invoke("dashboard_snapshot");
-  assert(snapshot.utilities.length === 8, "eight native utility records");
+  assert(snapshot.utilities.length === 9, "nine native utility records");
   const mac = snapshot.session === "mac-os";
   const expected = mac ? "macos" : "fluent";
   if (mac) {
@@ -212,6 +212,23 @@
   } else {
     assert(mainSwitch().disabled && document.querySelector("main").textContent.includes("Offline OCR is unavailable"), "Linux OCR capability remains unavailable");
   }
+
+  navButton("File Locksmith").click();
+  await waitFor(() => heading("File Locksmith") && mainSwitch(), "File Locksmith navigation");
+  assert(mainSwitch().getAttribute("aria-checked") === "false", "File Locksmith starts disabled");
+  mainSwitch().click();
+  const scan = () => [...document.querySelectorAll("main button")].find((entry) => entry.textContent === "Scan selection");
+  await waitFor(() => scan() && !scan().disabled, "File Locksmith receives its selected fixture");
+  assert(await fails(invoke("locksmith_start", { pid: 1 }), "invalid-input"), "File Locksmith rejects PID requests");
+  scan().click();
+  const references = () => document.querySelector('table[aria-label="Observed file references"]');
+  await waitFor(() => [...(references()?.querySelectorAll("tr") ?? [])].some((row) => {
+    const cols = [...row.querySelectorAll("td")].map((cell) => cell.textContent);
+    return cols[0] === "held.txt" && cols[3] === "Open handle" && cols[4] === "2";
+  }), "native scan finds two handles for the fixture", 100);
+  mainSwitch().click();
+  await waitFor(() => !references(), "File Locksmith releases results on disable");
+  assert(await fails(invoke("locksmith_status", {}), "unavailable"), "File Locksmith refuses disabled IPC");
 
   navButton("General").click();
   await waitFor(() => document.querySelector("img.about-mark")?.naturalWidth > 0, "bundled ForgeToys image loaded under CSP");

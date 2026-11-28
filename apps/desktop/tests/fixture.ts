@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { AwakeStatus, CapabilityStatus, DesktopBridge, PaletteBridge, PaletteHit, FileTarget, OcrSnapshot, QuickPreview, RenameRow, ResizeProgress, SelectionSummary, Snapshot, Utility } from "../ui/model.ts";
+import type { AwakeStatus, CapabilityStatus, DesktopBridge, PaletteBridge, PaletteHit, FileTarget, LocksmithSnapshot, OcrSnapshot, QuickPreview, RenameRow, ResizeProgress, SelectionSummary, Snapshot, Utility } from "../ui/model.ts";
 
 const utilities: Utility[] = [
   { id: "command-palette", name: "Command Palette", description: "Find applications and run built-in actions.", required: ["app-catalog"], optional: ["global-shortcut"], implementation_stage: 3 },
@@ -22,6 +22,7 @@ export interface FixtureOptions {
   portal?: boolean;
   preview?: boolean;
   ocr?: boolean;
+  locksmith?: boolean;
 }
 
 const sampleNames = ["IMG_0001.JPG", "IMG_0002.JPG", "holiday notes.txt", "Report (final).docx"];
@@ -50,6 +51,7 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       { capability: "idle-inhibit", state: "available", detail: "IOKit power assertion, released when Awake stops, expires or the app quits." },
     );
   }
+  if (options.locksmith) capabilities.push({ capability: "file-inspection", state: "available", detail: "Fixture file inspection" });
   if (options.ocr) {
     capabilities.push({
       capability: "offline-ocr", state: session === "mac-os" ? "available" : "unsupported",
@@ -70,7 +72,7 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       shortcuts: { "command-palette": { mode: "default" }, "color-picker": { mode: "default" } },
       awake: { minutes: 60, keep_display: false },
       color_picker: { history_enabled: false, history: [] },
-      utilities: { "command-palette": !!options.tools, "batch-rename": !!options.tools, "image-resizer": !!options.tools, "text-transformations": !!options.tools, awake: !!options.tools, "color-picker": !!options.tools, "quick-preview": !!options.tools && !!options.preview, "text-extractor": !!options.tools && !!options.ocr && session === "mac-os" },
+      utilities: { "command-palette": !!options.tools, "batch-rename": !!options.tools, "image-resizer": !!options.tools, "text-transformations": !!options.tools, awake: !!options.tools, "color-picker": !!options.tools, "quick-preview": !!options.tools && !!options.preview, "text-extractor": !!options.tools && !!options.ocr && session === "mac-os", "file-locksmith": !!options.locksmith && !!options.tools },
     },
     storage: options.readOnly ? "read-only-future-version" : "default",
     settings_writable: !options.readOnly,
@@ -94,6 +96,7 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       ...utilities,
       ...(options.preview ? [{ id: "quick-preview", name: "Quick Preview", description: "Preview a selected image or plain-text file.", required: ["selected-files"], optional: [], implementation_stage: 4 } as const satisfies Utility] : []),
       ...(options.ocr ? [{ id: "text-extractor", name: "Text Extractor", description: "Recognize editable text in a selected image or screen region.", required: ["offline-ocr"], optional: ["selected-files", "clipboard"], implementation_stage: 4 } as const satisfies Utility] : []),
+      ...(options.locksmith ? [{ id: "file-locksmith", name: "File Locksmith", description: "See which processes have references to selected files and folders.", required: ["selected-files", "file-inspection"], optional: [], implementation_stage: 4 } as const satisfies Utility] : []),
     ],
     capabilities,
   };
@@ -114,10 +117,19 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
     "image-resizer": { count: options.tools ? 2 : 0, skipped: 0, names: options.tools ? sampleNames.slice(0, 2) : [] },
     "quick-preview": { count: 0, skipped: 0, names: [] },
     "text-extractor": { count: 0, skipped: 0, names: [] },
+    "file-locksmith": { count: 0, skipped: 0, names: [] },
   };
   let preview: QuickPreview | null = null;
   let activeTarget: FileTarget | null = null;
   let ocr: OcrSnapshot = { selected: null, status: null };
+  let locksmith: LocksmithSnapshot = { selected: [], status: null };
+  if (options.locksmith) Object.assign(window, {
+    __fixtureLocksmith: (value: LocksmithSnapshot) => {
+      if (activeTarget !== "file-locksmith") return;
+      locksmith = value;
+      (window as unknown as { __lduFiles?: { changed: () => void } }).__lduFiles?.changed();
+    },
+  });
   if (options.ocr) Object.assign(window, {
     __fixtureOcr: (value: OcrSnapshot) => {
       if (activeTarget !== "text-extractor") return;
@@ -150,11 +162,12 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
     setDropTarget: (target) => {
       if (activeTarget === "quick-preview" && target !== activeTarget) preview = null;
       if (activeTarget === "text-extractor" && target !== activeTarget) ocr = { selected: null, status: null };
+      if (activeTarget === "file-locksmith" && target !== activeTarget) locksmith = { selected: [], status: null };
       activeTarget = target;
       return Promise.resolve();
     },
     fileSelection: (target) => Promise.resolve(structuredClone(selections[target])),
-    clearSelection: (target) => { if (target === "text-extractor") ocr = { selected: null, status: null }; if (target === "quick-preview") preview = null; selections[target] = { count: 0, skipped: 0, names: [] }; return Promise.resolve(); },
+    clearSelection: (target) => { if (target === "file-locksmith") locksmith = { selected: [], status: null }; if (target === "text-extractor") ocr = { selected: null, status: null }; if (target === "quick-preview") preview = null; selections[target] = { count: 0, skipped: 0, names: [] }; return Promise.resolve(); },
     chooseFiles: () => Promise.resolve(),
     renamePreview: (o) => {
       if (o.regex && o.search === "(") return Promise.reject({ rename: "invalid-pattern" });
@@ -184,6 +197,9 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
     previewStatus: () => Promise.resolve(preview),
     ocrCapabilities: () => Promise.resolve({ languages: ["english", "italian", "arabic"], region: true, clipboard: true }),
     ocrStatus: () => Promise.resolve(ocr),
+    locksmithStart: () => { locksmith = { ...locksmith, status: { kind: "running" } }; return Promise.resolve(); },
+    locksmithStatus: () => Promise.resolve(locksmith),
+    locksmithCancel: () => { locksmith = { ...locksmith, status: null }; return Promise.resolve(); },
     ocrStart: (source) => {
       ocr = { ...ocr, status: source === "region" ? { kind: "failed", error: "permission-denied" } : { kind: "running" } };
       return Promise.resolve();

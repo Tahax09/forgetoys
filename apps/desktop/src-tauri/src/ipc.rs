@@ -8,6 +8,7 @@ use forgetoys_core::{
     awake::{AwakeError, Request as AwakeRequest, Status as AwakeStatus},
     calc::CalcError,
     color::{self, Color, Contrast, ContrastError, Format, ParseError},
+    locksmith,
     ocr::{self, Language},
     palette::Hit,
     registry::UtilityId,
@@ -46,6 +47,7 @@ pub enum CommandError {
     Contrast(ContrastError),
     Calc(CalcError),
     Ocr(ocr::Error),
+    Locksmith(locksmith::Error),
 }
 
 pub fn trusted_url(url: &Url) -> bool {
@@ -245,6 +247,7 @@ pub fn set_utility_enabled(
                     DropTarget::ImageResizer,
                     DropTarget::QuickPreview,
                     DropTarget::TextExtractor,
+                    DropTarget::FileLocksmith,
                 ] {
                     if target.utility() == input.id {
                         state.work.stop(target);
@@ -428,6 +431,7 @@ pub fn file_selection(
             DropTarget::ImageResizer => state.work.resize_summary(),
             DropTarget::QuickPreview => state.work.quick_preview_summary(),
             DropTarget::TextExtractor => state.work.ocr_summary(),
+            DropTarget::FileLocksmith => state.work.locksmith_summary(),
         })
     })
 }
@@ -447,6 +451,14 @@ pub fn clear_selection(
 
 /// Opens the native file panel (macOS) as a sheet; the chosen paths arrive asynchronously and
 /// the page is told to refresh its selection.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChooseFiles {
+    target: DropTarget,
+    #[serde(default)]
+    directory: bool,
+}
+
 #[tauri::command]
 pub fn choose_files(
     window: WebviewWindow,
@@ -458,7 +470,10 @@ pub fn choose_files(
         &window,
         &state,
         request.body(),
-        move |state, input: Utility| {
+        move |state, input: ChooseFiles| {
+            if input.directory && input.target != DropTarget::FileLocksmith {
+                return Err(CommandError::InvalidInput);
+            }
             activate(state, input.target.utility())?;
             let epoch = if input.target.scoped_selection() {
                 if state.work.drop_target != Some(input.target) {
@@ -471,7 +486,7 @@ pub fn choose_files(
             if !state.file_panel {
                 return Err(CommandError::Unsupported);
             }
-            if crate::choose_files(&target_window, input.target, epoch) {
+            if crate::choose_files(&target_window, input.target, epoch, input.directory) {
                 Ok(())
             } else {
                 Err(CommandError::Unsupported)
@@ -803,10 +818,82 @@ pub fn ocr_copy(
     )
 }
 
+#[derive(Serialize)]
+pub struct LocksmithSnapshot {
+    selected: Vec<String>,
+    status: Option<crate::locksmith_work::Status>,
+}
+
+fn activate_locksmith(state: &mut AppState) -> Result<(), CommandError> {
+    if state.work.drop_target != Some(DropTarget::FileLocksmith) {
+        return Err(CommandError::Unavailable);
+    }
+    activate(state, UtilityId::FileLocksmith)
+}
+
+#[tauri::command]
+pub fn locksmith_start(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate_locksmith(state)?;
+        state
+            .work
+            .locksmith
+            .start()
+            .map_err(CommandError::Locksmith)
+    })
+}
+
+#[tauri::command]
+pub fn locksmith_status(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<LocksmithSnapshot, CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate_locksmith(state)?;
+        Ok(LocksmithSnapshot {
+            selected: state.work.locksmith.names(),
+            status: state.work.locksmith.status(),
+        })
+    })
+}
+
+#[tauri::command]
+pub fn locksmith_cancel(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate_locksmith(state)?;
+        state.work.locksmith.cancel();
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod work_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn locksmith_never_accepts_process_ids_or_file_paths_as_commands() {
+        assert!(input::<Empty>(&InvokeBody::Json(json!({}))).is_ok());
+        assert!(input::<Empty>(&InvokeBody::Json(json!({"pid": 42}))).is_err());
+        assert!(input::<Empty>(&InvokeBody::Json(json!({"path": "/input"}))).is_err());
+        assert!(input::<ChooseFiles>(&InvokeBody::Json(
+            json!({"target": "file-locksmith", "directory": true})
+        ))
+        .is_ok());
+        assert!(input::<ChooseFiles>(&InvokeBody::Json(
+            json!({"target": "file-locksmith", "path": "/input"})
+        ))
+        .is_err());
+    }
 
     #[test]
     fn ocr_ipc_uses_closed_source_and_language_and_refuses_paths() {

@@ -3,6 +3,7 @@ pub mod awake;
 pub mod calc;
 pub mod color;
 pub mod fsutil;
+pub mod locksmith;
 pub mod ocr;
 pub mod palette;
 pub mod preview;

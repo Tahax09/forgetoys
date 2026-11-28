@@ -26,5 +26,6 @@ createRoot(root).render(query.has("palette") ? <Palette bridge={fixturePaletteBr
     portal: query.has("portal"),
     preview: query.has("preview"),
     ocr: query.has("ocr"),
+    locksmith: query.has("locksmith"),
   })} />),
 );

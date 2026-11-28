@@ -65,6 +65,10 @@ The local feature branch implements passive JPEG, PNG and plain-text previews of
 
 Stage 4.1 was accepted at `7b59fd1`. Text Extractor provides local selected-image OCR for English and Italian on macOS. One-shot screen regions use ScreenCaptureKit when permission is present. Granted capture, Linux OCR, Arabic recognition, native Intel runtime and assistive technology remain qualification items. The security, release and trademark gates remain open. [Utility record](utilities/TEXT_EXTRACTOR.md) · [Platform evidence](testing/PLATFORM_MATRIX.md#stage-42-text-extractor)
 
+## Stage 4.3 · File Locksmith
+
+Stage 4.2 was conditionally approved at `2daa205`. File Locksmith adds read-only inspection of selected files and bounded directory trees. macOS reports open handles and mappings through libproc. The Linux procfs adapter can additionally report PID-attributed advisory locks. Native platform, Linux runtime, security, release and trademark gates remain open. [Utility record](utilities/FILE_LOCKSMITH.md) · [Platform evidence](testing/PLATFORM_MATRIX.md#stage-43-file-locksmith)
+
 ## Packaging and distribution strategy
 
 - macOS uses per-arch build jobs, then a verified universal app if both supported slices and native shims align. Pin the minimum OS and stable ID, Developer ID sign with hardened runtime and minimal entitlements, notarize, staple, and verify on clean Apple Silicon and Intel systems. Use an offline-installable DMG and include per-user data removal instructions.

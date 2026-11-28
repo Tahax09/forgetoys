@@ -6,12 +6,14 @@ export type UtilityId =
   | "awake"
   | "color-picker"
   | "quick-preview"
-  | "text-extractor";
+  | "text-extractor"
+  | "file-locksmith";
 
 export type Capability =
   | "app-catalog"
   | "selected-files"
   | "offline-ocr"
+  | "file-inspection"
   | "clipboard"
   | "idle-inhibit"
   | "manual-color-entry"
@@ -132,7 +134,7 @@ export interface DesktopBridge {
   setDropTarget(target: FileTarget | null): Promise<void>;
   fileSelection(target: FileTarget): Promise<SelectionSummary>;
   clearSelection(target: FileTarget): Promise<void>;
-  chooseFiles(target: FileTarget): Promise<void>;
+  chooseFiles(target: FileTarget, directory?: boolean): Promise<void>;
   renamePreview(options: RenameOptions): Promise<RenamePreview>;
   renameExecute(id: number): Promise<RenameReport>;
   renameCancel(): Promise<void>;
@@ -148,6 +150,9 @@ export interface DesktopBridge {
   ocrStart(source: OcrSource, language: OcrLanguage): Promise<void>;
   ocrCancel(): Promise<void>;
   ocrCopy(text: string): Promise<void>;
+  locksmithStart(): Promise<void>;
+  locksmithStatus(): Promise<LocksmithSnapshot>;
+  locksmithCancel(): Promise<void>;
   setShortcut(action: ShortcutAction, setting: ShortcutSetting): Promise<Snapshot>;
   openPalette(): Promise<void>;
   takeRoute(): Promise<{ route: string; pick: boolean } | null>;
@@ -160,7 +165,22 @@ export interface DesktopBridge {
   colorHistory(enabled: boolean, remove: string | null, clear: boolean): Promise<Snapshot>;
 }
 
-export type FileTarget = "batch-rename" | "image-resizer" | "quick-preview" | "text-extractor";
+export type FileTarget = "batch-rename" | "image-resizer" | "quick-preview" | "text-extractor" | "file-locksmith";
+
+export type FileReference = "open-handle" | "mapped-file" | "advisory-lock";
+export type LocksmithError = "missing-selection" | "too-many-items" | "unavailable" | "permission-denied" | "cancelled" | "timed-out" | "busy";
+export interface LocksmithReport {
+  rows: { target: number; file: string; pid: number; process: string; uid: number; reference: FileReference; count: number }[];
+  coverage: {
+    targets: number; skipped_items: number; inaccessible_items: number; selection_limited: boolean;
+    processes_checked: number; restricted_processes: number; changed_processes: number; incomplete_processes: number;
+    process_limit: boolean; result_limit: boolean; timed_out: boolean; lock_observation: boolean;
+  };
+}
+export interface LocksmithSnapshot {
+  selected: string[];
+  status: { kind: "running" } | { kind: "ready"; report: LocksmithReport } | { kind: "failed"; error: LocksmithError } | null;
+}
 
 export type OcrLanguage = "english" | "italian" | "arabic";
 export type OcrSource = "image" | "region";
@@ -302,6 +322,7 @@ export const capabilityNames: Record<Capability, string> = {
   "app-catalog": "Application catalog",
   "selected-files": "File selection",
   "offline-ocr": "Offline text recognition",
+  "file-inspection": "File reference inspection",
   clipboard: "Clipboard",
   "idle-inhibit": "Sleep inhibition",
   "manual-color-entry": "Manual color entry",

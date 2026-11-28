@@ -307,3 +307,17 @@ Local feature branch `feat/stage4-text-extractor` starts from accepted Stage 4.1
 | Security and inventory | No lockfile changes or new model downloads. The usual required GLib, proc-macro-error and Chrono findings remain visible. License, bans, source, dependency boundary and secret checks passed. Source SPDX 2.3 inventory regenerated with 454 entries. RUSTSEC-2024-0429 continues to block Linux production. |
 
 See the [utility record](../utilities/TEXT_EXTRACTOR.md) for limitations and the [performance budget](../PERFORMANCE_BUDGETS.md#text-extractor) for timing and memory. Local logs, fixture results and source inventory are retained under `artifacts/stage4.2/`. Intel reliability, Linux production, native VoiceOver and Orca, interactive capture, platform packaging, trademark and release gates remain open.
+
+## Stage 4.3 File Locksmith
+
+Local `feat/stage4-file-locksmith` starts from conditionally approved Stage 4.2 commit `2daa205`. B7.1 routine stabilization remains complete. Intel reliability, security, protected merge and release gates remain open.
+
+| Evidence | Stage 4.3 result |
+| --- | --- |
+| Native macOS ARM64 | A same-user child exposed two open descriptors to one inode and a distinct mapped file with its descriptor closed. The scan matched the open file via a hard-link alias. The system `lsof` comparison showed both descriptors and the mapped file, and rescanning after child exit returned no rows for that PID. The comparison scan checked 522 same-user processes and reported 8 restricted, 5 changed and 106 incomplete. macOS advisory lock attribution remains unavailable. The native WKWebView smoke passed in 12.7 seconds, including the controlled file drop, real scan, PID-input rejection, disable cleanup, OCR and Quick Preview. |
+| Core and host tests | Formatting and Clippy passed. The workspace test run passed 81 core and 24 desktop tests. The opt-in native child fixture is run separately. Deterministic tests cover depth and unique-target caps, symlink and parent-component rejection, denied access, process exit and PID replacement, aggregation, expiry, cancellation and strict IPC. Settings v5 preserves v4 preferences. |
+| Linux ARM64 and x86-64 | Official Rust 1.100.0 locked all-target/all-feature workspace checks passed with the desktop pkg-config stub. These checks include the procfs adapter, lock parser tests and existing Quick Preview and OCR code. Linux runtime, live advisory locks, WebKitGTK, Xvfb and compositor behavior remain unverified. |
+| Browser and accessibility | Seven frontend unit tests and 226 Playwright checks passed. Both engines exercised the macOS and Fluent fixtures, keyboard access to results, partial coverage, refresh, cancellation and cleanup. The suite retained the existing baselines and tolerances. |
+| Security | The GLib, proc-macro-error and Chrono findings remain visible. Licenses, bans, sources, dependency boundaries and secret checks passed. The unchanged lockfiles yielded a regenerated SPDX 2.3 inventory with 454 entries. RUSTSEC-2024-0429 continues to block Linux production. |
+
+Native Intel hardware, translated Stage 4.3 execution, interactive file panels and physical drops, VoiceOver, Orca, packaging, trademark and release qualification remain open. See the [utility limits](../utilities/FILE_LOCKSMITH.md) and [performance evidence](../PERFORMANCE_BUDGETS.md#file-locksmith). Logs and the source inventory are retained in `artifacts/stage4.3/`.

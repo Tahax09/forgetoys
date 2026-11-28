@@ -26,6 +26,7 @@ extern "C" {
     fn forgetoys_choose_files(
         window: *mut c_void,
         target: u8,
+        files: bool,
         folders: bool,
         multiple: bool,
         epoch: u64,
@@ -56,7 +57,7 @@ pub fn active() -> bool {
 const CONFIG: &str = r#"{"selected":"dashboard","sections":[
  {"title":"","items":[{"id":"dashboard","title":"Dashboard","symbol":"square.grid.2x2"},{"id":"general","title":"General","symbol":"gearshape"}]},
  {"title":"System Tools","items":[{"id":"awake","title":"Awake","symbol":"cup.and.saucer"},{"id":"color-picker","title":"Color Picker","symbol":"eyedropper"},{"id":"command-palette","title":"Command Palette","symbol":"command"},{"id":"text-transformations","title":"Text Transformations","symbol":"textformat"}]},
- {"title":"File Management","items":[{"id":"batch-rename","title":"Batch Rename","symbol":"character.cursor.ibeam"},{"id":"image-resizer","title":"Image Resizer","symbol":"photo.on.rectangle.angled"},{"id":"quick-preview","title":"Quick Preview","symbol":"doc.text.magnifyingglass"},{"id":"text-extractor","title":"Text Extractor","symbol":"text.viewfinder"}]},
+ {"title":"File Management","items":[{"id":"batch-rename","title":"Batch Rename","symbol":"character.cursor.ibeam"},{"id":"image-resizer","title":"Image Resizer","symbol":"photo.on.rectangle.angled"},{"id":"quick-preview","title":"Quick Preview","symbol":"doc.text.magnifyingglass"},{"id":"text-extractor","title":"Text Extractor","symbol":"text.viewfinder"},{"id":"file-locksmith","title":"File Locksmith","symbol":"lock.document"}]},
  {"title":"Support","items":[{"id":"diagnostics","title":"Diagnostics","symbol":"stethoscope"}]}]}"#;
 
 /// Script to run in the page for a native event, or None if the event is not allowed.
@@ -129,15 +130,22 @@ const RENAME: u8 = 1;
 const RESIZE: u8 = 2;
 const PREVIEW: u8 = 3;
 const OCR: u8 = 4;
+const LOCKSMITH: u8 = 5;
 
 /// Opens the system file panel as a sheet on the dashboard window.
-pub fn choose_files(window: &WebviewWindow, target: crate::work::DropTarget, epoch: u64) -> bool {
+pub fn choose_files(
+    window: &WebviewWindow,
+    target: crate::work::DropTarget,
+    epoch: u64,
+    directory: bool,
+) -> bool {
     let _ = APP.set(window.app_handle().clone());
     let (code, folders) = match target {
         crate::work::DropTarget::BatchRename => (RENAME, true),
         crate::work::DropTarget::ImageResizer => (RESIZE, false),
         crate::work::DropTarget::QuickPreview => (PREVIEW, false),
         crate::work::DropTarget::TextExtractor => (OCR, false),
+        crate::work::DropTarget::FileLocksmith => (LOCKSMITH, directory),
     };
     let target_window = window.clone();
     window
@@ -148,8 +156,9 @@ pub fn choose_files(window: &WebviewWindow, target: crate::work::DropTarget, epo
                     forgetoys_choose_files(
                         ns_window,
                         code,
+                        code != LOCKSMITH || !directory,
                         folders,
-                        !target.scoped_selection(),
+                        target.multiple_selection(),
                         epoch,
                         on_files,
                     )
@@ -166,6 +175,7 @@ extern "C" fn on_files(target: u8, epoch: u64, bytes: *const u8, length: usize) 
         RESIZE => crate::work::DropTarget::ImageResizer,
         PREVIEW => crate::work::DropTarget::QuickPreview,
         OCR => crate::work::DropTarget::TextExtractor,
+        LOCKSMITH => crate::work::DropTarget::FileLocksmith,
         _ => return,
     };
     // Bound the panel result like any other selection before copying it.
