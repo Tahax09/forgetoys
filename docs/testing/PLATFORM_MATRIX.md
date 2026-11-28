@@ -237,3 +237,26 @@ All six checks finished on both runs. Both macOS jobs selected Xcode 26.3 (17C52
 Hosted Chromium diagnostics measured a 15 px regular gutter and a 0 px screenshot gutter on both macOS architectures. All 44 earlier screenshot mismatches cleared. The stylesheet is scoped to screenshot assertions in macOS Chromium, and the viewport and overflow assertions still use the regular layout. The remaining mismatch was `macos-shortcut-dialog.png`. At the existing comparator, the local reduced-transparency reproduction matched both hosted actuals and the default transparency reproduction matched the existing baseline. The local follow-up explicitly checks the reduced-transparency styling and captures the baseline using the default preference. The local suite passed 214 of 214. The baseline files and comparison tolerances are unchanged.
 
 The Intel PR timeout is distinct from the previous settings polling exception. The measurement build took 52 seconds, and the smoke deadline expired after another 60.1 seconds. Buffered output showed `dashboard → awake → search → awake` and an installed macOS 15 native shell. The captured output lacks per-route elapsed time, the failing WebView assertion and a live stack sample. The follow-up harness records elapsed times for observed startup, route and settings events and captures process state and a bounded macOS stack sample before terminating a timed-out host. A normal local WKWebView run passed, and a deliberately shortened local timeout retained the requested process diagnostics and exited nonzero. The intermittent Intel smoke remains open. Run logs, phase timing, failure screenshots and traces are retained in the ignored `artifacts/b7.1/hosted-follow-up/` directory.
+
+### B7.1 hosted follow-up at 24c4dc2
+
+Both runs finished all six checks. The macOS jobs selected Xcode 26.3 (17C529) with SDK 26.2 and passed their Rust build, tests and development bundle checks. [Draft PR #1](https://github.com/Tahax09/forgetoys/pull/1) · [PR Verify](https://github.com/Tahax09/forgetoys/actions/runs/46072880795) · [Push Verify](https://github.com/Tahax09/forgetoys/actions/runs/46072871164)
+
+| Check | PR and push results |
+| --- | --- |
+| Repository | Passed both. |
+| macOS ARM64 | 214/214 Playwright checks on each run. WKWebView smoke passed in 3.2 s on the PR and 3.3 s on the push. |
+| macOS x86-64 | 214/214 Playwright checks on each run. WKWebView smoke timed out on both runs. |
+| Linux ARM64 | Build, tests, settings migration and WebKitGTK smoke under Xvfb passed on both runs. |
+| Linux x86-64 | Build, tests, settings migration and WebKitGTK smoke under Xvfb passed on both runs. |
+| Security | Expected failures for GLib, proc-macro-error and Chrono. Security remains required and Linux production packaging remains blocked. |
+
+Hosted macOS Chromium reported reduced transparency and a 15 px regular gutter. The tests exercised the reduced-transparency scrim and captured the normal-transparency baseline with a 0 px screenshot gutter. Emulation and gutter styling are scoped to the tests. Production styles, functional layout checks, baseline images and the 0.002 comparator tolerance are unchanged.
+
+### Intel WKWebView reliability blocker
+
+Both Intel hosts ran macOS 15.7.9. They observed settings v2 at +0.51 s (PR) and +0.33 s (push), installed the native shell and reported `dashboard → awake → search → awake`. The last route was observed at +4.79 s and +3.20 s. Both hosts were still alive at the 60.2 s and 60.1 s deadlines, with 2.61 s and 1.40 s of process CPU time. The one-second samples showed the main thread waiting for AppKit events. This places the stall after settings migration and near native navigation. The samples do not identify the failed WebView assertion or establish the timeout's cause. The 6.5 s Intel pass at `ac394f5` establishes that the smoke can pass on that runner class.
+
+A local AppKit and SwiftUI probe on macOS 27.2.1 reproduced a native navigation callback when the unmodified shell reflected the web route `awake` into the sidebar. The local fix uses an explicit sidebar selection binding, so reflected routes update selection and title without sending a navigation callback. The same probe confirmed that reflected routes no longer emit a callback and an explicit sidebar selection still sends one. Swift type-checked for both macOS architectures. The real local ARM64 WKWebView smoke passed in 2.8 s, with navigation continuing from Search to Color Picker and General. Frontend, Rust and repository checks passed. Hosted Intel behavior after this fix is unverified. The Intel timeout remains a dedicated reliability blocker, and B7.1 stays open. Stage 4 development stays pending under the [roadmap readiness criteria](../ROADMAP.md#branding-and-repository-readiness).
+
+The ignored `artifacts/b7.1/hosted-24c4dc2/` directory retains the two Intel native logs, phase times, process states, bounded stack samples, rendering results and local reproduction. The smoke deadlines and the required Verify jobs were preserved.

@@ -26,13 +26,11 @@ struct ShellConfig: Decodable {
 }
 
 final class ShellModel: ObservableObject {
-    @Published var selection: String?
+    @Published private(set) var selection: String?
     @Published var query = ""
     @Published var title = ""
     let config: ShellConfig
     let callback: LduShellCallback
-    // Set while the host applies a selection that came from the web content.
-    var applyingHostSelection = false
 
     init(config: ShellConfig, callback: @escaping LduShellCallback) {
         self.config = config
@@ -44,6 +42,19 @@ final class ShellModel: ObservableObject {
     static func title(for route: String, in config: ShellConfig) -> String {
         if route == "search" { return "Search" }
         return config.sections.flatMap(\.items).first { $0.id == route }?.title ?? ""
+    }
+
+    func reflectRoute(_ route: String) {
+        selection = route == "search" ? nil : route
+        title = Self.title(for: route, in: config)
+    }
+
+    func selectInSidebar(_ next: String?) {
+        guard next != selection else { return }
+        selection = next
+        guard let next else { return }
+        title = Self.title(for: next, in: config)
+        send("navigate", next)
     }
 
     func send(_ kind: String, _ value: String) {
@@ -82,7 +93,8 @@ struct ShellView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $model.selection) {
+            // Keep reflected routes out of the sidebar's navigation callback.
+            List(selection: Binding(get: { model.selection }, set: { model.selectInSidebar($0) })) {
                 ForEach(model.config.sections) { section in
                     if section.title.isEmpty {
                         rows(section.items)
@@ -103,11 +115,6 @@ struct ShellView: View {
         .searchable(text: $model.query, placement: .sidebar, prompt: "Search")
         .onSubmit(of: .search) { model.send("search", model.query) }
         .onChange(of: model.query) { _, query in model.send("search", query) }
-        .onChange(of: model.selection) { _, selection in
-            guard let selection else { return }
-            model.title = ShellModel.title(for: selection, in: model.config)
-            if !model.applyingHostSelection { model.send("navigate", selection) }
-        }
     }
 
     @ViewBuilder
@@ -176,11 +183,7 @@ public func lduShellInstall(
 public func lduShellSelect(_ window: UnsafeMutableRawPointer, _ route: UnsafePointer<CChar>) {
     let window = Unmanaged<NSWindow>.fromOpaque(window).takeUnretainedValue()
     guard let model = models[window.windowNumber] else { return }
-    let route = String(cString: route)
-    model.applyingHostSelection = true
-    model.selection = route == "search" ? nil : route
-    model.title = ShellModel.title(for: route, in: model.config)
-    model.applyingHostSelection = false
+    model.reflectRoute(String(cString: route))
 }
 
 /// Test-only introspection: counts system glass and split-view structures in the window.
