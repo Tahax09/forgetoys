@@ -10,6 +10,40 @@ import tempfile
 import time
 
 
+def report_host_events(log, started):
+    for line in log:
+        if line.startswith(("forgetoys ready ", "forgetoys shell ", "ldu qa dropped ")):
+            print(f"Smoke +{time.monotonic() - started:.2f}s {line.rstrip()}", flush=True)
+
+
+def report_process(host, root, mac):
+    if host.poll() is not None:
+        print(f"Smoke host exited with status {host.returncode}.", flush=True)
+        return
+    try:
+        state = subprocess.run(
+            ["ps", "-o", "pid,ppid,stat,etime,time", "-p", str(host.pid)],
+            capture_output=True, text=True, timeout=3,
+        )
+        print("Smoke host process state:\n" + (state.stdout.strip() or "unavailable"), flush=True)
+    except (OSError, subprocess.TimeoutExpired):
+        print("Smoke host process state unavailable.", flush=True)
+    if mac:
+        sample_path = root / "host-sample.txt"
+        try:
+            result = subprocess.run(
+                ["/usr/bin/sample", str(host.pid), "1", "10", "-file", str(sample_path)],
+                capture_output=True, text=True, timeout=5,
+            )
+            if result.returncode == 0:
+                _, _, graph = sample_path.read_text(errors="replace").partition("Call graph:\n")
+                print("Smoke host stack sample:\n" + "\n".join(graph.splitlines()[:80]), flush=True)
+            else:
+                print(f"Smoke host stack sample unavailable (exit {result.returncode}).", flush=True)
+        except (OSError, subprocess.TimeoutExpired):
+            print("Smoke host stack sample unavailable.", flush=True)
+
+
 def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="ldu-native-") as scratch:
@@ -40,14 +74,18 @@ def main():
         saved_clipboard = subprocess.run(["pbpaste"], capture_output=True).stdout if mac else b""
         def assertions():
             return subprocess.run(["pmset", "-g", "assertions"], capture_output=True, text=True).stdout
-        with (root / "host.log").open("w+") as output:
+        host_log = root / "host.log"
+        with host_log.open("w") as output, host_log.open() as events_log:
             host = subprocess.Popen([str(binary)], env=env, stdout=output, stderr=output)
             try:
                 # Explicit deadline: first launch of a new x86-64 build under Rosetta (translation)
                 # on a loaded machine can take well over the old ~15 s polling window.
                 started = time.monotonic()
                 deadline = started + float(os.environ.get("FORGETOYS_SMOKE_TIMEOUT", "60"))
+                print(f"Smoke +0.00s launched host pid={host.pid}", flush=True)
+                last_version = None
                 while time.monotonic() < deadline:
+                    report_host_events(events_log, started)
                     if host.poll() is not None:
                         break
                     try:
@@ -55,8 +93,13 @@ def main():
                     except FileNotFoundError:
                         time.sleep(0.15)
                         continue
-                    if settings["appearance"] == "light":
-                        assert settings["version"] == 2
+                    version = settings["version"]
+                    if version in (0, 2) and version != last_version:
+                        print(f"Smoke +{time.monotonic() - started:.2f}s observed settings v{version}", flush=True)
+                        last_version = version
+                    # Identity import copies the v0 fixture before the store rewrites it.
+                    if version != 0 and settings["appearance"] == "light":
+                        assert version == 2
                         assert legacy_settings.read_bytes() == original_settings
                         archives = list((root / "config").glob("settings-v0-*.json"))
                         assert len(archives) == 1 and archives[0].read_bytes() == original_settings, archives
@@ -79,8 +122,7 @@ def main():
                         assert sorted(p.name for p in resize_dir.iterdir()) == ["pixel (Thumb).png", "pixel.png"], list(resize_dir.iterdir())
                         assert "rename-completed" in events and "files-selected" in events
                         assert not (root / "state/rename-journal.json").exists()
-                        output.seek(0)
-                        shell = [line for line in output.read().splitlines() if line.startswith("forgetoys shell ")]
+                        shell = [line for line in host_log.read_text().splitlines() if line.startswith("forgetoys shell ")]
                         if sys.platform == "darwin":
                             assert shell and "installed=1" in shell[0], shell
                             for line in shell:
@@ -93,9 +135,11 @@ def main():
                         print("Native WebView passed focus, native IPC, Stage 2 and 3 commands (real hot key registration, IOPM assertion held and released on quit, explicit copy), Color Picker, shortcut dialog, theme, CSP and persisted settings checks.")
                         return
                     time.sleep(0.15)
-                output.seek(0)
-                print(output.read()[-2500:])
-                raise RuntimeError(f"Native WebView did not write the expected fixture result within {time.monotonic() - started:.1f} s (host {'exited ' + str(host.returncode) if host.poll() is not None else 'still running'}).")
+                elapsed = time.monotonic() - started
+                report_host_events(events_log, started)
+                report_process(host, root, mac)
+                print(host_log.read_text()[-2500:])
+                raise RuntimeError(f"Native WebView did not write the expected fixture result within {elapsed:.1f} s (host {'exited ' + str(host.returncode) if host.poll() is not None else 'still running'}).")
             finally:
                 if mac:
                     subprocess.run(["pbcopy"], input=saved_clipboard)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { type Page, expect, test } from "@playwright/test";
 
@@ -33,6 +33,31 @@ async function noHorizontalOverflow(page: Page) {
   const overflow = await page.evaluate(() => [...document.querySelectorAll("main, .titlebar")].some((el) => el.scrollWidth > el.clientWidth + 1));
   expect(overflow).toBe(false);
 }
+
+test("records the rendering environment and verifies the macOS Chromium screenshot gutter", async ({ page, browser, browserName }, testInfo) => {
+  await open(page, "session=mac-os&route=dashboard");
+  const content = page.locator("main.content");
+  const rendering = await content.evaluate((element) => ({
+    viewport: { width: innerWidth, height: innerHeight },
+    devicePixelRatio,
+    locale: navigator.language,
+    dark: matchMedia("(prefers-color-scheme: dark)").matches,
+    forcedColors: matchMedia("(forced-colors: active)").matches,
+    reducedTransparency: matchMedia("(prefers-reduced-transparency: reduce)").matches,
+    fontFamily: getComputedStyle(element).fontFamily,
+    scrollbarGutter: element.offsetWidth - element.clientWidth,
+  }));
+  const normalizeGutter = process.platform === "darwin" && browserName === "chromium";
+  let screenshotGutter: number | undefined;
+  if (normalizeGutter) {
+    const css = readFileSync(new URL("./chromium-macos-screenshot.css", import.meta.url), "utf8");
+    await page.addStyleTag({ content: css });
+    screenshotGutter = await content.evaluate((element) => element.offsetWidth - element.clientWidth);
+  }
+  const environment = { browserName, browserVersion: browser.version(), ...rendering, screenshotGutter };
+  writeFileSync(testInfo.outputPath("rendering-environment.json"), JSON.stringify(environment, null, 2));
+  if (normalizeGutter) expect(screenshotGutter).toBe(0);
+});
 
 for (const [presentation, session] of presentations) for (const scheme of schemes) {
   test.describe(`${presentation} ${scheme}`, () => {
@@ -276,7 +301,7 @@ test.describe("window sizes and scaling", () => {
       await context.close();
     });
 
-    test(`${presentation} shortcut sheet and theme menu`, async ({ page }) => {
+    test(`${presentation} shortcut sheet and theme menu`, async ({ page, browserName }) => {
       await open(page, `${session}&route=general&tools`);
       await page.getByRole("button", { name: /App theme/ }).click();
       await expect(page.getByRole("listbox")).toBeVisible();
@@ -286,6 +311,21 @@ test.describe("window sizes and scaling", () => {
       await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Color Picker" }).click();
       await page.getByRole("button", { name: "Edit shortcut" }).click();
       await page.keyboard.press("Control+Alt+K");
+      if (presentation === "macos" && browserName === "chromium") {
+        const cdp = await page.context().newCDPSession(page);
+        const setTransparency = (value: "reduce" | "no-preference") => cdp.send("Emulation.setEmulatedMedia", {
+          features: [
+            { name: "prefers-color-scheme", value: "light" },
+            { name: "prefers-reduced-transparency", value },
+          ],
+        });
+        const scrim = page.locator(".dialog-smoke");
+        await setTransparency("reduce");
+        await expect(scrim).toHaveCSS("background-color", "rgba(0, 0, 0, 0.45)");
+        // Capture the existing light baseline using its default transparency preference.
+        await setTransparency("no-preference");
+        await expect(scrim).toHaveCSS("background-color", "rgba(0, 0, 0, 0.14)");
+      }
       await expect(page).toHaveScreenshot(`${presentation}-shortcut-dialog.png`);
       expect(await axe(page)).toEqual([]);
       const labels = await page.getByRole("dialog").locator(".dialog-footer button").allTextContents();

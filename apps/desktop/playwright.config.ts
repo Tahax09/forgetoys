@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
+import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 
 // Dedicated port, away from Vite's dev (5173) and preview (4173) defaults.
 const port = 4317;
+const screenshot = { maxDiffPixelRatio: 0.002, animations: "disabled", caret: "hide" } as const;
 
 export default defineConfig({
   testDir: "tests/visual",
@@ -10,11 +12,26 @@ export default defineConfig({
   reporter: [["list"], ["./tests/failure-log-reporter.ts"]],
   // Baselines are per engine and OS because native system fonts differ.
   snapshotPathTemplate: "tests/visual/baselines/{platform}-{projectName}/{arg}{ext}",
-  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.002, animations: "disabled", caret: "hide" } },
+  expect: { toHaveScreenshot: screenshot },
   // Keep a trace for any failure so intermittent failures leave evidence (test-results/).
-  use: { baseURL: `http://127.0.0.1:${port}`, viewport: { width: 1280, height: 800 }, trace: "retain-on-failure" },
+  use: {
+    baseURL: `http://127.0.0.1:${port}`,
+    viewport: { width: 1280, height: 800 },
+    locale: "en-US",
+    colorScheme: "light",
+    trace: "retain-on-failure",
+  },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+      expect: process.platform === "darwin" ? {
+        toHaveScreenshot: {
+          ...screenshot,
+          stylePath: fileURLToPath(new URL("tests/visual/chromium-macos-screenshot.css", import.meta.url)),
+        },
+      } : undefined,
+    },
     { name: "webkit", use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } },
   ],
   webServer: {

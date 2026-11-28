@@ -180,3 +180,83 @@ Native Apple Silicon macOS 27.2.1, Xcode 27.2. The locked Cargo and npm dependen
 | Regression checks | Formatter, locked Clippy, 87 Rust tests with one ignored benchmark, seven frontend tests and both production builds passed. Chromium and WebKit passed all 212 Playwright checks. |
 | Preserved failures | Offline npm initially lacked the locked Vite archive. One Swift compile received the same cache path in two spellings and reported a duplicate Clang module, then crashed. A fresh canonical module-cache path passed. An unsealed development bundle failed signature resource verification and was retained in logs before ad hoc signing. |
 | Remaining qualification | Native Intel, Linux desktops, VoiceOver, Orca, manual macOS color sampling and file selection, native accessibility preferences and installed icon appearance remain pending. Linux production packaging stays blocked by RUSTSEC-2024-0429. |
+
+### First hosted B7 run
+
+[Verify run 45850419377](https://github.com/Tahax09/forgetoys/actions/runs/45850419377) ran on commit `47b94f0` on 26 November 2026. Diagnosis and the local workflow correction followed on 27 November 2026.
+
+| Job | Hosted result |
+| --- | --- |
+| Repository | Markdown, repository metadata, and YAML checks passed. |
+| Linux ARM64 and x86-64 | Both hosted jobs passed Rust and frontend checks and the real WebKitGTK smoke under Xvfb. Playwright exercised behavior and axe with the existing Linux snapshot policy. Linux compositor desktop and Orca qualification remain pending. |
+| macOS ARM64 and x86-64 | Both jobs failed the same 44 Chromium screenshot comparisons and passed the other 168 Playwright tests, including all WebKit tests. Both Swift compiles failed because the default SDK did not declare `WKWebView.obscuredContentInsets`. See [B7.1 diagnosis](#b71-hosted-ci-stabilization--27-november-2026). |
+| Security | Failed on the existing GLib, `proc-macro-error`, and chrono advisory findings. License, source, dependency-boundary and secret checks passed. The run retained its security log and a 454-package SPDX 2.3 SBOM. RUSTSEC-2024-0429 continues to block Linux production packaging. |
+
+## B7.1 hosted CI stabilization — 27 November 2026
+
+| Evidence | Result |
+| --- | --- |
+| Hosted macOS environments | ARM64 ran macOS 15.8.2 (24H232, image 20261118.0550.1). Intel ran macOS 15.7.9 (24G830, image 20260824.0482.1). Both inventories list Xcode 16.4 as default and Xcode 26.3 with SDK 26.2 as installed. Playwright 1.65.1 used Chromium headless shell 159.0.8154.6 (1255) and WebKit 27.2 (2388, macOS 15 builds). The sampled dashboard traces have the same 1280 × 800 viewport, DPR 1, and `en-US` request locale. All 44 image pairs retain matching dimensions, including the narrow viewport and HiDPI cases. Light and dark cases follow fixture appearance. The original artifacts do not record the runner preference domain or resolved system font face. [ARM64 image inventory](https://github.com/actions/runner-images/blob/macos-15-arm64/20261118.0550/images/macos/macos-15-arm64-Readme.md) · [Intel image inventory](https://github.com/actions/runner-images/blob/macos-15/20260824.0482/images/macos/macos-15-Readme.md). |
+| Screenshot isolation | On ARM64 macOS 27.2.1 (26B131), the same locked Playwright and browser versions passed the original 212 tests with overlay scrollbars. Disabling Chromium's overlay feature measured a 15 px stable gutter and reproduced the same 44 Chromium failures, with the remaining 62 Chromium tests passing. All 44 locally reproduced actual images matched both hosted actuals at the original 0.002 pixel-ratio comparator. The hosted architectures also matched each other at that tolerance. On the light macOS dashboard, the gutter shifts the rightmost card edge by 11 px because the baseline has 4 px of spare width beyond the page's maximum. The matching repro accounts for the layout and glyph shifts without requiring a change to application CSS, fonts, branding or chrome. |
+| Screenshot fix and verification | The macOS Chromium project explicitly enables overlay scrollbars. Playwright pins the default browser locale and light appearance, and records browser version, viewport, DPR, locale, appearance, computed font stack and measured gutter. CI also records macOS and SDK inventory and host preferences. The final local suite passed 214 tests across Chromium and WebKit, including the two new rendering diagnostics. Both existing snapshot directories and the comparison tolerance are unchanged. |
+| SDK and runtime | CI validates Xcode 26.3 and SDK 26.2 before exporting `DEVELOPER_DIR`. A local shell test with stubbed Xcode tools accepted the expected pair and rejected missing or mismatched versions. Local Xcode 27.2 (27B52, SDK 27.2) type-checked the native Swift sources for ARM64 and x86-64 with the macOS 14 deployment target. The release-mode measurement build passed the real WKWebView smoke on native ARM64. A separate development bundle passed strict ad hoc signature and bundle inventory verification. The exact hosted SDK selection and macOS 15 runtime behavior await a feature-branch run. |
+| Local build and security | Frontend lint passed with eight existing CSS warnings. All seven frontend tests, TypeScript and Vite build, Rust formatting, locked Clippy and 87 Rust tests passed with one pre-existing ignored benchmark. Repository, YAML and brand checks passed. The unchanged security scan failed on the same advisories. Bans, licenses, sources, dependency boundaries and secret checks passed. The SPDX 2.3 inventory contains 454 packages. [Advisory reconciliation](../security/THREAT_MODEL.md#b71-advisory-reconciliation). |
+| Preserved artifacts | Original hosted ARM64 screenshots and traces and the hosted security evidence are under the checkout's ignored `artifacts/b7/`. The hosted Intel download, local reproduction images and traces, image comparison table, final diagnostics and verification logs are under `artifacts/b7.1/`. |
+| Remaining gates | Hosted B7.1 verification, native Intel hardware, Linux desktops and compositor sessions, VoiceOver, Orca, interactive macOS sampling and file choice, macOS accessibility preferences, installed icon appearance and external trademark clearance remain pending. Linux production packaging remains blocked. Stage 4 remains pending. |
+
+### B7.1 draft PR verification
+
+Draft PR #1 contains `988d108` and `23b7875`. All six checks finished on the pull request and push runs. [Draft PR](https://github.com/Tahax09/forgetoys/pull/1) · [PR Verify](https://github.com/Tahax09/forgetoys/actions/runs/46029729830) · [Push Verify](https://github.com/Tahax09/forgetoys/actions/runs/46029698028)
+
+| Check | Pull request | Branch push |
+| --- | --- | --- |
+| Repository | Passed. | Passed. |
+| macOS ARM64 | Xcode 26.3 (17C529) / SDK 26.2, Rust checks, native WKWebView smoke and development bundle passed. Playwright recorded 169 passes, 44 Chromium screenshot mismatches and one gutter diagnostic failure. | Same result. |
+| macOS x86-64 | Xcode 26.3 (17C529) / SDK 26.2, Rust checks and development bundle passed. Playwright recorded 169 passes, 44 Chromium screenshot mismatches and one gutter diagnostic failure. The native smoke hit the settings polling race. | Same visual and build results. The native smoke timed out after 60 seconds. It reached native search and the log contained no failed assertion. |
+| Linux ARM64 | Frontend, Playwright behavior and axe, Rust build and tests, and WebKitGTK smoke under Xvfb passed. | Passed. |
+| Linux x86-64 | Frontend, Playwright behavior and axe, and Rust build and tests passed. The Xvfb smoke hit the settings polling race. | Passed including the Xvfb smoke. |
+| Security | Reported the expected GLib, proc-macro-error and Chrono advisories. | Same advisory failure. |
+
+The hosted Chromium diagnostics measured a 15 px gutter on both macOS architectures despite the overlay feature flag. All 44 PR failure images matched across architectures. The ARM64 images also matched the original hosted ARM64 and local forced-classic images at the existing comparator. The local follow-up normalizes only the main content gutter during macOS Chromium screenshot capture. The other assertions use the regular layout. All 214 local cases passed. All 107 Chromium cases also passed with classic scrollbars forced, and the diagnostic measured 15 px before normalization and 0 px for capture.
+
+The smoke driver now waits when its settings poll sees the version-0 fixture copied by identity import. The real local WKWebView smoke passed with the first poll deliberately made to observe that fixture. The existing final migration and smoke assertions still establish success. The separate Intel branch-push timeout remains unresolved. Failure images, traces, security output and smoke logs are retained under the ignored `artifacts/b7.1/hosted-rerun/` directory. The local follow-up needs an authorized push for hosted verification.
+
+### B7.1 hosted follow-up at ac394f5
+
+All six checks finished on both runs. Both macOS jobs selected Xcode 26.3 (17C529) and SDK 26.2, and both verified their Rust builds and development bundles. [Draft PR #1](https://github.com/Tahax09/forgetoys/pull/1) · [PR Verify](https://github.com/Tahax09/forgetoys/actions/runs/46070482865) · [Push Verify](https://github.com/Tahax09/forgetoys/actions/runs/46070477985)
+
+| Check | Hosted result |
+| --- | --- |
+| Repository | Passed on both runs. |
+| macOS ARM64 | Native WKWebView passed on both runs. Playwright passed 213 of 214 on both runs. |
+| macOS x86-64 | Playwright passed 213 of 214 on both runs. The native WKWebView smoke passed in 6.5 seconds on the push run. The PR run timed out after 60.1 seconds with the host still running. |
+| Linux ARM64 | Build, tests and Xvfb WebKitGTK smoke passed on both runs, including migration and persisted settings. |
+| Linux x86-64 | Build, tests and Xvfb WebKitGTK smoke passed on both runs, including migration and persisted settings. |
+| Security | Expected failure on GLib, proc-macro-error and Chrono. Linux production packaging remains blocked. |
+
+Hosted Chromium diagnostics measured a 15 px regular gutter and a 0 px screenshot gutter on both macOS architectures. All 44 earlier screenshot mismatches cleared. The stylesheet is scoped to screenshot assertions in macOS Chromium, and the viewport and overflow assertions still use the regular layout. The remaining mismatch was `macos-shortcut-dialog.png`. At the existing comparator, the local reduced-transparency reproduction matched both hosted actuals and the default transparency reproduction matched the existing baseline. The local follow-up explicitly checks the reduced-transparency styling and captures the baseline using the default preference. The local suite passed 214 of 214. The baseline files and comparison tolerances are unchanged.
+
+The Intel PR timeout is distinct from the previous settings polling exception. The measurement build took 52 seconds, and the smoke deadline expired after another 60.1 seconds. Buffered output showed `dashboard → awake → search → awake` and an installed macOS 15 native shell. The captured output lacks per-route elapsed time, the failing WebView assertion and a live stack sample. The follow-up harness records elapsed times for observed startup, route and settings events and captures process state and a bounded macOS stack sample before terminating a timed-out host. A normal local WKWebView run passed, and a deliberately shortened local timeout retained the requested process diagnostics and exited nonzero. The intermittent Intel smoke remains open. Run logs, phase timing, failure screenshots and traces are retained in the ignored `artifacts/b7.1/hosted-follow-up/` directory.
+
+### B7.1 hosted follow-up at 24c4dc2
+
+Both runs finished all six checks. The macOS jobs selected Xcode 26.3 (17C529) with SDK 26.2 and passed their Rust build, tests and development bundle checks. [Draft PR #1](https://github.com/Tahax09/forgetoys/pull/1) · [PR Verify](https://github.com/Tahax09/forgetoys/actions/runs/46072880795) · [Push Verify](https://github.com/Tahax09/forgetoys/actions/runs/46072871164)
+
+| Check | PR and push results |
+| --- | --- |
+| Repository | Passed both. |
+| macOS ARM64 | 214/214 Playwright checks on each run. WKWebView smoke passed in 3.2 s on the PR and 3.3 s on the push. |
+| macOS x86-64 | 214/214 Playwright checks on each run. WKWebView smoke timed out on both runs. |
+| Linux ARM64 | Build, tests, settings migration and WebKitGTK smoke under Xvfb passed on both runs. |
+| Linux x86-64 | Build, tests, settings migration and WebKitGTK smoke under Xvfb passed on both runs. |
+| Security | Expected failures for GLib, proc-macro-error and Chrono. Security remains required and Linux production packaging remains blocked. |
+
+Hosted macOS Chromium reported reduced transparency and a 15 px regular gutter. The tests exercised the reduced-transparency scrim and captured the normal-transparency baseline with a 0 px screenshot gutter. Emulation and gutter styling are scoped to the tests. Production styles, functional layout checks, baseline images and the 0.002 comparator tolerance are unchanged.
+
+### Intel WKWebView reliability blocker
+
+Both Intel hosts ran macOS 15.7.9. They observed settings v2 at +0.51 s (PR) and +0.33 s (push), installed the native shell and reported `dashboard → awake → search → awake`. The last route was observed at +4.79 s and +3.20 s. Both hosts were still alive at the 60.2 s and 60.1 s deadlines, with 2.61 s and 1.40 s of process CPU time. The one-second samples showed the main thread waiting for AppKit events. This places the stall after settings migration and near native navigation. The samples do not identify the failed WebView assertion or establish the timeout's cause. The 6.5 s Intel pass at `ac394f5` establishes that the smoke can pass on that runner class.
+
+A local AppKit and SwiftUI probe on macOS 27.2.1 reproduced a native navigation callback when the unmodified shell reflected the web route `awake` into the sidebar. The local fix uses an explicit sidebar selection binding, so reflected routes update selection and title without sending a navigation callback. The same probe confirmed that reflected routes no longer emit a callback and an explicit sidebar selection still sends one. Swift type-checked for both macOS architectures. The real local ARM64 WKWebView smoke passed in 2.8 s, with navigation continuing from Search to Color Picker and General. Frontend, Rust and repository checks passed. Hosted Intel behavior after this fix is unverified. The Intel timeout remains a dedicated reliability blocker, and B7.1 stays open. Stage 4 development stays pending under the [roadmap readiness criteria](../ROADMAP.md#branding-and-repository-readiness).
+
+The ignored `artifacts/b7.1/hosted-24c4dc2/` directory retains the two Intel native logs, phase times, process states, bounded stack samples, rendering results and local reproduction. The smoke deadlines and the required Verify jobs were preserved.

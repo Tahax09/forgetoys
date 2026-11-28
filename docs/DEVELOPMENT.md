@@ -2,7 +2,9 @@
 
 ## Local setup
 
-Install Rust 1.100 with rustfmt and Clippy, Node.js 22, and the host platform prerequisites. Use Xcode on macOS for the Swift adapter. Linux compilation needs the distro development packages for WebKitGTK 4.1, GTK 3 and librsvg. The verification workflow lists the packages used on its Ubuntu runners. Linux production builds remain blocked by RUSTSEC-2024-0429. [Verification workflow](../.github/workflows/verify.yml) · [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+Install Rust 1.100 with rustfmt and Clippy, Node.js 22, and the host platform prerequisites. Use Xcode with the macOS 26 SDK or newer for the Swift adapter. The packaged app's minimum remains macOS 14. Linux compilation needs the distro development packages for WebKitGTK 4.1, GTK 3 and librsvg. The verification workflow lists the packages used on its Ubuntu runners. Linux production builds remain blocked by RUSTSEC-2024-0429. [Verification workflow](../.github/workflows/verify.yml) · [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
+
+Hosted macOS jobs select `/Applications/Xcode_26.3.app/Contents/Developer` and check for Xcode 26.3 with SDK 26.2. To select a local installation for a shell without changing the system selection, set `DEVELOPER_DIR` to its `Contents/Developer` path. Confirm the selected tools with `xcodebuild -version` and `xcrun --sdk macosx --show-sdk-version`. The Swift build rejects SDKs older than 26 before invoking the compiler.
 
 ```sh
 (cd apps/desktop && npm ci --ignore-scripts && npm run lint && npm test && npm run build)
@@ -16,7 +18,7 @@ The first install and compiler setup may fetch dependencies. The built app opera
 
 ## Runtime checks
 
-- Run `npm run test:visual` from `apps/desktop` after installing the Playwright Chromium and WebKit binaries. Check both presentations, keyboard operation, and axe results. Review intentional baseline differences before accepting them.
+- Run `npm run test:visual` from `apps/desktop` after installing the Playwright Chromium and WebKit binaries. Check both presentations, keyboard operation, and axe results. The macOS Chromium screenshot stylesheet normalizes the main content gutter to match the existing overlay-scrollbar baselines. Layout and interaction assertions exercise the browser's regular scrollbar layout. Inspect `rendering-environment.json` and the browser traces in `test-results` when classifying baseline differences.
 - For real WKWebView evidence, build `cargo build -p forgetoys-desktop --release --locked --features measurement`, then run `python3 scripts/verify-macos-webview.py target/release/forgetoys`. Measurement builds are for verification. Provide a local graphical session and use disposable files.
 - Native manual checks include the file chooser, interactive color sampling, VoiceOver and system accessibility preferences. Linux desktop checks cover the local compositor, portals, keyboard and Orca. Preserve failure output and label evidence as native, translated, VM, container/Xvfb, cross-build or hosted CI. [macOS checklist](testing/MACOS_MANUAL_CHECKLIST.md) · [Platform matrix](testing/PLATFORM_MATRIX.md)
 

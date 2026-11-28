@@ -43,6 +43,23 @@ jobs:
           rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy
           rustup default 1.100.0
           test "$(rustc -vV | sed -n 's/^host: //p')" = "$EXPECTED_TARGET"
+      - name: Select Xcode 26.3 and the macOS 26.2 SDK
+        if: runner.os == 'macOS'
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: |
+          if [[ ! -d "$DEVELOPER_DIR" ]]; then
+            echo "::error::Xcode 26.3 is missing at $DEVELOPER_DIR on this runner image."
+            exit 1
+          fi
+          xcode_version=$(xcodebuild -version)
+          sdk_version=$(xcrun --sdk macosx --show-sdk-version)
+          printf '%s\nmacOS SDK %s\n' "$xcode_version" "$sdk_version"
+          if [[ "${xcode_version%%$'\n'*}" != "Xcode 26.3" || "$sdk_version" != "26.2" ]]; then
+            echo "::error::Expected Xcode 26.3 with the macOS 26.2 SDK."
+            exit 1
+          fi
+          printf 'DEVELOPER_DIR=%s\n' "$DEVELOPER_DIR" >> "$GITHUB_ENV"
       - name: Install Linux compile dependencies
         if: runner.os == 'Linux'
         run: |
@@ -60,6 +77,21 @@ jobs:
           npm run build
       - name: Check branding assets and platform exports
         run: python3 scripts/check-branding.py --application
+      - name: Record macOS rendering environment
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p artifacts/verification
+          {
+            printf 'Runner image %s (%s)\n' "$ImageOS" "$ImageVersion"
+            sw_vers
+            uname -m
+            xcodebuild -version
+            xcrun --sdk macosx --show-sdk-version
+            locale
+            defaults read -g AppleLocale || true
+            defaults read -g AppleInterfaceStyle || true
+            defaults read -g AppleShowScrollBars || true
+          } 2>&1 | tee artifacts/verification/rendering-environment.log
       - name: Visual regression, accessibility and keyboard (Playwright)
         working-directory: apps/desktop
         shell: bash
