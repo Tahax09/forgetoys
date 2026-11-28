@@ -11,7 +11,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 const LIMIT: u64 = 16 * 1024;
 static NONCE: AtomicU64 = AtomicU64::new(0);
 
@@ -170,7 +170,7 @@ fn decode(bytes: &[u8]) -> Decoded {
         return Decoded::Corrupt;
     };
     match header.version {
-        VERSION => match serde_json::from_slice::<Settings>(bytes) {
+        2 | VERSION => match serde_json::from_slice::<Settings>(bytes) {
             Ok(mut settings)
                 if settings.color_picker.valid() && settings.awake.minutes <= 24 * 60 =>
             {
@@ -180,7 +180,12 @@ fn decode(bytes: &[u8]) -> Decoded {
                 for action in shortcut::ACTIONS {
                     settings.shortcuts.entry(action).or_default();
                 }
-                Decoded::Current(settings)
+                if header.version == 2 {
+                    settings.version = VERSION;
+                    Decoded::Migrated(settings, "v2")
+                } else {
+                    Decoded::Current(settings)
+                }
             }
             _ => Decoded::Corrupt,
         },
@@ -501,7 +506,7 @@ mod tests {
         let file = dir.0.join("settings.json");
         let before = fs::read(&file).unwrap();
         let invalid = Settings {
-            version: 3,
+            version: VERSION + 1,
             ..Settings::default()
         };
         assert!(store.save(&invalid).is_err());
@@ -533,6 +538,36 @@ mod tests {
             .find(|e| e.file_name().to_string_lossy().starts_with("settings-v1"))
             .unwrap();
         assert_eq!(fs::read(archive.path()).unwrap(), v1);
+    }
+
+    #[test]
+    fn migrates_v2_with_preview_disabled_and_keeps_previous_bytes() {
+        let dir = Fixture::new();
+        let store = Store::open(dir.0.clone()).unwrap();
+        let mut old = Settings {
+            version: 2,
+            ..Settings::default()
+        };
+        old.utilities.remove(&UtilityId::QuickPreview);
+        old.utilities.insert(UtilityId::ImageResizer, true);
+        let bytes = serde_json::to_vec(&old).unwrap();
+        fs::write(dir.0.join("settings.json"), &bytes).unwrap();
+        let loaded = store.load();
+        assert_eq!(loaded.status, LoadStatus::Migrated);
+        assert_eq!(loaded.settings.version, VERSION);
+        assert!(loaded.settings.utilities[&UtilityId::ImageResizer]);
+        assert!(!loaded.settings.utilities[&UtilityId::QuickPreview]);
+        let backup = fs::read_dir(&dir.0)
+            .unwrap()
+            .flatten()
+            .find(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("settings-v2")
+            })
+            .unwrap();
+        assert_eq!(fs::read(backup.path()).unwrap(), bytes);
     }
 
     #[test]

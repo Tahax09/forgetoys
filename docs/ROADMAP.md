@@ -55,7 +55,11 @@ Subsequent expansion includes text extraction, measurement, preview, templates, 
 
 ## Branding and repository readiness
 
-Stage 3.1 evidence was accepted at `976e4f4`. Keep all external qualification gates open. Complete the ForgeToys availability, asset, integration, migration and repository checks before starting Stage 4. [Platform evidence](testing/PLATFORM_MATRIX.md) · [Repository preparation](REPOSITORY.md)
+Stage 3.1 evidence was accepted at `976e4f4`. The owner accepted routine B7.1 stabilization and approved local Stage 4.1 development from `a83ff68`. Intel WKWebView reliability, security, protected-main merge and release qualification stay open, including external naming and trademark clearance. [Platform evidence](testing/PLATFORM_MATRIX.md) · [Repository preparation](REPOSITORY.md)
+
+## Stage 4.1 · Quick Preview
+
+The local feature branch implements passive JPEG, PNG and plain-text previews of one explicitly selected file. Preview is off by default. Linux production stays blocked by RUSTSEC-2024-0429. Qualification requires native file panel and drop coverage, Linux desktop runtime, Intel Mac, native assistive technology and end-to-end performance measurements. PDF, media and other formats require their own review. [Utility record](utilities/QUICK_PREVIEW.md) · [Stage 4.1 evidence](testing/PLATFORM_MATRIX.md#stage-41-quick-preview)
 
 ## Packaging and distribution strategy
 

@@ -4,7 +4,8 @@ export type UtilityId =
   | "image-resizer"
   | "text-transformations"
   | "awake"
-  | "color-picker";
+  | "color-picker"
+  | "quick-preview";
 
 export type Capability =
   | "app-catalog"
@@ -138,6 +139,8 @@ export interface DesktopBridge {
   resizeStart(options: ResizeOptions): Promise<number>;
   resizeStatus(): Promise<ResizeProgress | null>;
   resizeCancel(id: number): Promise<void>;
+  previewStatus(): Promise<QuickPreview | null>;
+  previewPixels(id: number): Promise<ArrayBuffer>;
   setShortcut(action: ShortcutAction, setting: ShortcutSetting): Promise<Snapshot>;
   openPalette(): Promise<void>;
   takeRoute(): Promise<{ route: string; pick: boolean } | null>;
@@ -150,7 +153,15 @@ export interface DesktopBridge {
   colorHistory(enabled: boolean, remove: string | null, clear: boolean): Promise<Snapshot>;
 }
 
-export type FileTarget = "batch-rename" | "image-resizer";
+export type FileTarget = "batch-rename" | "image-resizer" | "quick-preview";
+
+export type PreviewError = "choose-one" | "unsupported-format" | "unsafe-file" | "read-failed" | "too-large" | "invalid-text" | "invalid-image" | "cancelled";
+export type QuickPreview = { id: number; name: string } & (
+  | { kind: "loading" }
+  | { kind: "text"; text: string; encoding: "utf8" | "utf16-le" | "utf16-be" }
+  | { kind: "image"; width: number; height: number }
+  | { kind: "failed"; error: PreviewError }
+);
 
 export const transforms = [
   ["uppercase", "UPPERCASE"],

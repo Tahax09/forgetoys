@@ -4,6 +4,7 @@
 //! names. Plans and jobs are identified by host-assigned numbers.
 
 use forgetoys_core::{
+    registry::UtilityId,
     rename::{self, Plan, Selection},
     resize::{self, ItemResult},
 };
@@ -25,12 +26,25 @@ pub const PREVIEW_ROWS: usize = 2_000;
 pub enum DropTarget {
     BatchRename,
     ImageResizer,
+    QuickPreview,
+}
+
+impl DropTarget {
+    pub fn utility(self) -> UtilityId {
+        match self {
+            Self::BatchRename => UtilityId::BatchRename,
+            Self::ImageResizer => UtilityId::ImageResizer,
+            Self::QuickPreview => UtilityId::QuickPreview,
+        }
+    }
 }
 
 #[derive(Default)]
 pub struct Work {
     pub drop_target: Option<DropTarget>,
+    preview_epoch: u64,
     rename_selection: Selection,
+    pub preview: crate::preview_work::PreviewWork,
     rename_plan: Option<(u64, Plan)>,
     rename_cancel: Arc<AtomicBool>,
     resize_selection: Vec<PathBuf>,
@@ -90,6 +104,21 @@ impl Work {
         self.next_id
     }
 
+    pub fn set_drop_target(&mut self, target: Option<DropTarget>) {
+        if self.drop_target != target
+            && (self.drop_target == Some(DropTarget::QuickPreview)
+                || target == Some(DropTarget::QuickPreview))
+        {
+            self.preview_epoch += 1;
+            self.preview.clear();
+        }
+        self.drop_target = target;
+    }
+
+    pub fn preview_epoch(&self) -> u64 {
+        self.preview_epoch
+    }
+
     /// Accepts user-chosen paths for the given utility. Returns the new summary.
     pub fn select(
         &mut self,
@@ -113,6 +142,10 @@ impl Work {
                 self.resize_selection = paths;
                 Ok(self.resize_summary())
             }
+            DropTarget::QuickPreview => {
+                self.preview.select(paths);
+                Ok(self.quick_preview_summary())
+            }
         }
     }
 
@@ -123,6 +156,21 @@ impl Work {
                 self.rename_plan = None;
             }
             DropTarget::ImageResizer => self.resize_selection.clear(),
+            DropTarget::QuickPreview => self.preview.clear(),
+        }
+    }
+
+    pub fn quick_preview_summary(&self) -> SelectionSummary {
+        let names: Vec<_> = self
+            .preview
+            .selected_name()
+            .map(str::to_owned)
+            .into_iter()
+            .collect();
+        SelectionSummary {
+            count: names.len(),
+            skipped: 0,
+            names,
         }
     }
 
@@ -262,15 +310,17 @@ impl Work {
                 self.finish_resize();
                 self.clear(target);
             }
+            DropTarget::QuickPreview => self.preview.clear(),
         }
         if self.drop_target == Some(target) {
-            self.drop_target = None;
+            self.set_drop_target(None);
         }
     }
 
     pub fn shutdown(&mut self) {
         self.stop(DropTarget::BatchRename);
         self.stop(DropTarget::ImageResizer);
+        self.stop(DropTarget::QuickPreview);
     }
 }
 

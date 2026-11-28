@@ -12,6 +12,7 @@ mod palette;
 mod platform;
 #[cfg(target_os = "linux")]
 mod portal;
+mod preview_work;
 mod storage;
 mod work;
 
@@ -61,7 +62,7 @@ pub struct RouteRequest {
 }
 
 /// Every registered utility runs on demand: no background instance, work only on request.
-fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 6] {
+fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 7] {
     [
         (
             UtilityId::BatchRename,
@@ -72,6 +73,7 @@ fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 6] {
         (UtilityId::CommandPalette, on_demand),
         (UtilityId::Awake, on_demand),
         (UtilityId::ColorPicker, on_demand),
+        (UtilityId::QuickPreview, on_demand),
     ]
 }
 
@@ -393,10 +395,16 @@ fn dashboard(app: &AppHandle) -> tauri::Result<()> {
         .hidden_title(true);
     let _window = builder.build()?;
     let drop_app = app.clone();
-    _window.on_window_event(move |event| {
-        if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-            let _ = receive_files(&drop_app, None, paths.clone());
+    _window.on_window_event(move |event| match event {
+        tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
+            let _ = receive_files(&drop_app, None, None, paths.clone());
         }
+        tauri::WindowEvent::Destroyed => {
+            if let Ok(mut state) = drop_app.state::<Mutex<AppState>>().lock() {
+                state.work.stop(work::DropTarget::QuickPreview);
+            }
+        }
+        _ => {}
     });
     #[cfg(target_os = "macos")]
     native_shell::install(&_window);
@@ -408,6 +416,7 @@ fn dashboard(app: &AppHandle) -> tauri::Result<()> {
 pub fn receive_files(
     app: &AppHandle,
     target: Option<work::DropTarget>,
+    panel_epoch: Option<u64>,
     paths: Vec<std::path::PathBuf>,
 ) -> bool {
     let state = app.state::<Mutex<AppState>>();
@@ -417,10 +426,13 @@ pub fn receive_files(
     let Some(target) = target.or(state.work.drop_target) else {
         return false;
     };
-    let id = match target {
-        work::DropTarget::BatchRename => UtilityId::BatchRename,
-        work::DropTarget::ImageResizer => UtilityId::ImageResizer,
-    };
+    if target == work::DropTarget::QuickPreview
+        && (state.work.drop_target != Some(target)
+            || panel_epoch.is_some_and(|epoch| epoch != state.work.preview_epoch()))
+    {
+        return false;
+    }
+    let id = target.utility();
     if state.runtime.activate(id).is_err() || state.work.select(target, paths).is_err() {
         return false;
     }
@@ -487,9 +499,9 @@ pub fn on_action(app: &AppHandle, action: forgetoys_core::shortcut::Action) {
 }
 
 /// Opens the native file panel. Returns false where no panel is available (Linux uses drops).
-pub fn choose_files(window: &tauri::WebviewWindow, target: work::DropTarget) -> bool {
+pub fn choose_files(window: &tauri::WebviewWindow, target: work::DropTarget, epoch: u64) -> bool {
     #[cfg(target_os = "macos")]
-    return native_shell::choose_files(window, target);
+    return native_shell::choose_files(window, target, epoch);
     #[cfg(target_os = "linux")]
     {
         // XDG FileChooser portal: the desktop shows its own dialog.
@@ -497,11 +509,12 @@ pub fn choose_files(window: &tauri::WebviewWindow, target: work::DropTarget) -> 
         let folders = target == work::DropTarget::BatchRename;
         portal::open_files(
             folders,
+            target != work::DropTarget::QuickPreview,
             Box::new(move |paths| {
                 if !paths.is_empty() {
                     let handle = app.clone();
                     let _ = app.run_on_main_thread(move || {
-                        let _ = receive_files(&handle, Some(target), paths);
+                        let _ = receive_files(&handle, Some(target), Some(epoch), paths);
                     });
                 }
             }),
@@ -510,7 +523,7 @@ pub fn choose_files(window: &tauri::WebviewWindow, target: work::DropTarget) -> 
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        let _ = (window, target);
+        let _ = (window, target, epoch);
         false
     }
 }
@@ -532,7 +545,7 @@ pub fn shell_select(window: &tauri::WebviewWindow, route: &'static str) -> bool 
     false
 }
 
-pub const SHELL_ROUTES: [&str; 10] = [
+pub const SHELL_ROUTES: [&str; 11] = [
     "dashboard",
     "general",
     "awake",
@@ -541,6 +554,7 @@ pub const SHELL_ROUTES: [&str; 10] = [
     "text-transformations",
     "batch-rename",
     "image-resizer",
+    "quick-preview",
     "diagnostics",
     "search",
 ];
@@ -606,6 +620,8 @@ fn main() {
             ipc::resize_start,
             ipc::resize_status,
             ipc::resize_cancel,
+            ipc::quick_preview_status,
+            ipc::quick_preview_pixels,
             ipc::set_shortcut,
             ipc::palette_open,
             ipc::take_route,

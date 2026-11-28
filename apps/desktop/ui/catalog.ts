@@ -9,13 +9,14 @@ export type Route = "dashboard" | "general" | "diagnostics" | "search" | Utility
 
 export const categories: { id: Category; name: string; icon: IconName; utilities: UtilityId[] }[] = [
   { id: "system-tools", name: "System Tools", icon: "toolbox-regular", utilities: ["awake", "color-picker", "command-palette", "text-transformations"] },
-  { id: "file-management", name: "File Management", icon: "folder-regular", utilities: ["batch-rename", "image-resizer"] },
+  { id: "file-management", name: "File Management", icon: "folder-regular", utilities: ["batch-rename", "image-resizer", "quick-preview"] },
 ];
 
 export const utilityIcons: Record<UtilityId, IconName> = {
   "command-palette": "searchSquare-regular",
   "batch-rename": "rename-regular",
   "image-resizer": "resizeImage-regular",
+  "quick-preview": "search-regular",
   "text-transformations": "textChangeCase-regular",
   awake: "drinkCoffee-regular",
   "color-picker": "eyedropper-regular",
@@ -41,6 +42,7 @@ export interface PlannedGroup {
 }
 
 export const plannedGroups: Record<UtilityId, PlannedGroup[]> = {
+  "quick-preview": [],
   "command-palette": [
     { header: "Activation", settings: [
       { key: "shortcut", header: "Activation shortcut", description: "Opens the palette when a global shortcut is supported. The dashboard stays available as a foreground entry.", icon: "keyboard-regular", control: { kind: "shortcut", capability: "global-shortcut" } },
@@ -123,6 +125,7 @@ const pageEntries: SearchEntry[] = [
 
 /** Settings that ready utilities render with matching element IDs (search targets). */
 const readyTargets: Record<UtilityId, string[]> = {
+  "quick-preview": [],
   "command-palette": ["shortcut", "sources"],
   "batch-rename": [],
   "image-resizer": [],
@@ -131,14 +134,16 @@ const readyTargets: Record<UtilityId, string[]> = {
   "color-picker": ["shortcut", "formats", "contrast", "history"],
 };
 
-export function searchIndex(names: Record<UtilityId, string>): SearchEntry[] {
+export function searchIndex(names: Partial<Record<UtilityId, string>>): SearchEntry[] {
   const entries = [...pageEntries];
   for (const id of Object.keys(plannedGroups) as UtilityId[]) {
-    entries.push({ route: id, header: names[id], subtitle: "Utility", icon: utilityIcons[id] });
+    const name = names[id];
+    if (!name) continue;
+    entries.push({ route: id, header: name, subtitle: "Utility", icon: utilityIcons[id] });
     for (const group of plannedGroups[id]) {
       for (const setting of group.settings) {
         if (!readyTargets[id].includes(setting.key)) continue;
-        entries.push({ route: id, target: settingId(id, setting.key), header: setting.header, subtitle: names[id], icon: setting.icon });
+        entries.push({ route: id, target: settingId(id, setting.key), header: setting.header, subtitle: name, icon: setting.icon });
       }
     }
   }

@@ -117,6 +117,7 @@ pub fn qa_drops(app: &AppHandle) {
     for (variable, target) in [
         ("FORGETOYS_MEASURE_DROP_RENAME", DropTarget::BatchRename),
         ("FORGETOYS_MEASURE_DROP_RESIZE", DropTarget::ImageResizer),
+        ("FORGETOYS_MEASURE_DROP_PREVIEW", DropTarget::QuickPreview),
     ] {
         let Some(dir) = std::env::var_os(variable).map(PathBuf::from) else {
             continue;
@@ -139,7 +140,7 @@ pub fn qa_drops(app: &AppHandle) {
                     .map(|entries| entries.filter_map(|e| e.ok().map(|e| e.path())).collect())
                     .unwrap_or_default();
                 files.sort();
-                if crate::receive_files(&app, Some(target), files) {
+                if crate::receive_files(&app, Some(target), None, files) {
                     println!("ldu qa dropped {target:?}");
                     return;
                 }

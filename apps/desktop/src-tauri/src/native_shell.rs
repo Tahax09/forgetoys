@@ -13,7 +13,7 @@ use std::{
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 type Callback = extern "C" fn(*const c_char, *const c_char);
-type FilesCallback = extern "C" fn(u8, *const u8, usize);
+type FilesCallback = extern "C" fn(u8, u64, *const u8, usize);
 
 extern "C" {
     fn forgetoys_shell_install(
@@ -27,6 +27,8 @@ extern "C" {
         window: *mut c_void,
         target: u8,
         folders: bool,
+        multiple: bool,
+        epoch: u64,
         callback: FilesCallback,
     );
     #[cfg(feature = "measurement")]
@@ -54,7 +56,7 @@ pub fn active() -> bool {
 const CONFIG: &str = r#"{"selected":"dashboard","sections":[
  {"title":"","items":[{"id":"dashboard","title":"Dashboard","symbol":"square.grid.2x2"},{"id":"general","title":"General","symbol":"gearshape"}]},
  {"title":"System Tools","items":[{"id":"awake","title":"Awake","symbol":"cup.and.saucer"},{"id":"color-picker","title":"Color Picker","symbol":"eyedropper"},{"id":"command-palette","title":"Command Palette","symbol":"command"},{"id":"text-transformations","title":"Text Transformations","symbol":"textformat"}]},
- {"title":"File Management","items":[{"id":"batch-rename","title":"Batch Rename","symbol":"character.cursor.ibeam"},{"id":"image-resizer","title":"Image Resizer","symbol":"photo.on.rectangle.angled"}]},
+ {"title":"File Management","items":[{"id":"batch-rename","title":"Batch Rename","symbol":"character.cursor.ibeam"},{"id":"image-resizer","title":"Image Resizer","symbol":"photo.on.rectangle.angled"},{"id":"quick-preview","title":"Quick Preview","symbol":"doc.text.magnifyingglass"}]},
  {"title":"Support","items":[{"id":"diagnostics","title":"Diagnostics","symbol":"stethoscope"}]}]}"#;
 
 /// Script to run in the page for a native event, or None if the event is not allowed.
@@ -125,30 +127,42 @@ pub fn install(window: &WebviewWindow) {
 
 const RENAME: u8 = 1;
 const RESIZE: u8 = 2;
+const PREVIEW: u8 = 3;
 
 /// Opens the system file panel as a sheet on the dashboard window.
-pub fn choose_files(window: &WebviewWindow, target: crate::work::DropTarget) -> bool {
+pub fn choose_files(window: &WebviewWindow, target: crate::work::DropTarget, epoch: u64) -> bool {
     let _ = APP.set(window.app_handle().clone());
     let (code, folders) = match target {
         crate::work::DropTarget::BatchRename => (RENAME, true),
         crate::work::DropTarget::ImageResizer => (RESIZE, false),
+        crate::work::DropTarget::QuickPreview => (PREVIEW, false),
     };
     let target_window = window.clone();
     window
         .run_on_main_thread(move || {
             if let Ok(ns_window) = target_window.ns_window() {
                 // SAFETY: main thread, live NSWindow owned by Tauri; the callback is 'static.
-                unsafe { forgetoys_choose_files(ns_window, code, folders, on_files) };
+                unsafe {
+                    forgetoys_choose_files(
+                        ns_window,
+                        code,
+                        folders,
+                        code != PREVIEW,
+                        epoch,
+                        on_files,
+                    )
+                };
             }
         })
         .is_ok()
 }
 
-extern "C" fn on_files(target: u8, bytes: *const u8, length: usize) {
+extern "C" fn on_files(target: u8, epoch: u64, bytes: *const u8, length: usize) {
     use std::os::unix::ffi::OsStrExt;
     let target = match target {
         RENAME => crate::work::DropTarget::BatchRename,
         RESIZE => crate::work::DropTarget::ImageResizer,
+        PREVIEW => crate::work::DropTarget::QuickPreview,
         _ => return,
     };
     // Bound the panel result like any other selection before copying it.
@@ -163,7 +177,7 @@ extern "C" fn on_files(target: u8, bytes: *const u8, length: usize) {
         .map(|p| std::path::PathBuf::from(std::ffi::OsStr::from_bytes(p)))
         .collect();
     if let Some(app) = APP.get() {
-        let _ = crate::receive_files(app, Some(target), paths);
+        let _ = crate::receive_files(app, Some(target), Some(epoch), paths);
     }
 }
 

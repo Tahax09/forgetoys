@@ -4,6 +4,7 @@ pub mod calc;
 pub mod color;
 pub mod fsutil;
 pub mod palette;
+pub mod preview;
 pub mod registry;
 pub mod rename;
 pub mod resize;

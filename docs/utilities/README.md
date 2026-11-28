@@ -21,3 +21,4 @@ Each utility record states: implementation strategy, upstream references, reused
 | Color Picker | 2 · portable math; 3 · UI, sampling, clipboard, history · implemented | [COLOR_PICKER.md](COLOR_PICKER.md) |
 | Command Palette | 3 · implemented | [COMMAND_PALETTE.md](COMMAND_PALETTE.md) |
 | Awake | 3 · implemented | [AWAKE.md](AWAKE.md) |
+| Quick Preview | 4.1 · implemented | [QUICK_PREVIEW.md](QUICK_PREVIEW.md) |

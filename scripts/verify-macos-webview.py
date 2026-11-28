@@ -54,7 +54,7 @@ def main():
         legacy_settings = legacy_config / "settings.json"
         original_settings = b'{"version":0,"theme":"system","enabled_utilities":[]}'
         legacy_settings.write_bytes(original_settings)
-        # Files the host "drops" on Batch Rename and Image Resizer (simulated user selection).
+        # Files the host drops on the three file utilities (simulated user selection).
         rename_dir, resize_dir = root / "drop-rename", root / "drop-resize"
         rename_dir.mkdir()
         resize_dir.mkdir()
@@ -67,6 +67,10 @@ def main():
             return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
         png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
         (resize_dir / "pixel.png").write_bytes(png)
+        preview_dir = root / "drop-preview"
+        preview_dir.mkdir()
+        (preview_dir / "pixel.png").write_bytes(png)
+        env["FORGETOYS_MEASURE_DROP_PREVIEW"] = str(preview_dir.resolve())
         env["FORGETOYS_MEASURE_DROP_RENAME"] = str(rename_dir)
         env["FORGETOYS_MEASURE_DROP_RESIZE"] = str(resize_dir)
         # The smoke copies a color explicitly; keep and restore the user's clipboard.
@@ -94,12 +98,12 @@ def main():
                         time.sleep(0.15)
                         continue
                     version = settings["version"]
-                    if version in (0, 2) and version != last_version:
+                    if version in (0, 3) and version != last_version:
                         print(f"Smoke +{time.monotonic() - started:.2f}s observed settings v{version}", flush=True)
                         last_version = version
                     # Identity import copies the v0 fixture before the store rewrites it.
                     if version != 0 and settings["appearance"] == "light":
-                        assert version == 2
+                        assert version == 3
                         assert legacy_settings.read_bytes() == original_settings
                         archives = list((root / "config").glob("settings-v0-*.json"))
                         assert len(archives) == 1 and archives[0].read_bytes() == original_settings, archives
@@ -132,7 +136,7 @@ def main():
                         if mac:
                             assert "ForgeToys Awake" not in assertions(), "assertion released on quit"
                         print(f"Smoke completed in {time.monotonic() - started:.1f} s.")
-                        print("Native WebView passed focus, native IPC, Stage 2 and 3 commands (real hot key registration, IOPM assertion held and released on quit, explicit copy), Color Picker, shortcut dialog, theme, CSP and persisted settings checks.")
+                        print("Native WebView passed focus, native IPC, Stage 2 and 3 commands (real hot key registration, IOPM assertion held and released on quit, explicit copy), Quick Preview raster and disable cleanup, shortcut dialog, theme, CSP and persisted settings checks.")
                         return
                     time.sleep(0.15)
                 elapsed = time.monotonic() - started

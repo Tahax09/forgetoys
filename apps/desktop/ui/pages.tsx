@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import brandMark from "./assets/master.svg?no-inline";
-import { type ReactNode, type RefObject, useState } from "react";
+import { type ReactNode, type RefObject, lazy, Suspense, useState } from "react";
 import {
   type Route,
   type SearchEntry,
@@ -41,6 +41,8 @@ export interface PageProps {
   update: (work: () => Promise<Snapshot>, message?: string) => void;
 }
 
+const QuickPreviewTool = lazy(() => import("./preview-tool"));
+
 const tools: Partial<Record<UtilityId, (props: SettingsToolProps) => ReactNode>> = {
   "text-transformations": TextTransformationsTool,
   "batch-rename": BatchRenameTool,
@@ -48,6 +50,7 @@ const tools: Partial<Record<UtilityId, (props: SettingsToolProps) => ReactNode>>
   "command-palette": CommandPaletteTool,
   awake: AwakeTool,
   "color-picker": ColorPickerTool,
+  "quick-preview": (props) => <Suspense fallback={<p role="status">Loading Quick Preview…</p>}><QuickPreviewTool {...props} /></Suspense>,
 };
 
 const sessionNames: Record<Snapshot["session"], string> = {
@@ -88,7 +91,7 @@ export function DashboardPage({ snapshot, heading, navigate, setUtility, busy, p
       <Title heading={heading}>Dashboard</Title>
       <div className="mb-4">
         <InfoBar title="Development build">
-          All six utilities are implemented. Availability depends on your desktop and its permissions.
+          {snapshot.utilities.some((utility) => utility.id === "quick-preview") ? "Utilities run on this computer. Availability depends on your desktop and its permissions." : "All six utilities are implemented. Availability depends on your desktop and its permissions."}
         </InfoBar>
       </div>
       <div className="dash-grid">

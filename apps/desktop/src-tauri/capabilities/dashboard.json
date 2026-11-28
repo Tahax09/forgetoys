@@ -24,6 +24,8 @@
     "allow-resize-start",
     "allow-resize-status",
     "allow-resize-cancel",
+    "allow-quick-preview-status",
+    "allow-quick-preview-pixels",
     "allow-set-shortcut",
     "allow-palette-open",
     "allow-take-route",

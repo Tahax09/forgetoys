@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { AwakeStatus, CapabilityStatus, DesktopBridge, PaletteBridge, PaletteHit, FileTarget, RenameRow, ResizeProgress, SelectionSummary, Snapshot, Utility } from "../ui/model.ts";
+import type { AwakeStatus, CapabilityStatus, DesktopBridge, PaletteBridge, PaletteHit, FileTarget, QuickPreview, RenameRow, ResizeProgress, SelectionSummary, Snapshot, Utility } from "../ui/model.ts";
 
 const utilities: Utility[] = [
   { id: "command-palette", name: "Command Palette", description: "Find applications and run built-in actions.", required: ["app-catalog"], optional: ["global-shortcut"], implementation_stage: 3 },
@@ -20,6 +20,7 @@ export interface FixtureOptions {
   tools?: boolean;
   /** Wayland desktop that offers the GlobalShortcuts portal (bindings await confirmation). */
   portal?: boolean;
+  preview?: boolean;
 }
 
 const sampleNames = ["IMG_0001.JPG", "IMG_0002.JPG", "holiday notes.txt", "Report (final).docx"];
@@ -62,7 +63,7 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       shortcuts: { "command-palette": { mode: "default" }, "color-picker": { mode: "default" } },
       awake: { minutes: 60, keep_display: false },
       color_picker: { history_enabled: false, history: [] },
-      utilities: { "command-palette": !!options.tools, "batch-rename": !!options.tools, "image-resizer": !!options.tools, "text-transformations": !!options.tools, awake: !!options.tools, "color-picker": !!options.tools },
+      utilities: { "command-palette": !!options.tools, "batch-rename": !!options.tools, "image-resizer": !!options.tools, "text-transformations": !!options.tools, awake: !!options.tools, "color-picker": !!options.tools, "quick-preview": !!options.tools && !!options.preview },
     },
     storage: options.readOnly ? "read-only-future-version" : "default",
     settings_writable: !options.readOnly,
@@ -82,7 +83,7 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
         state: session !== "mac-os" ? (options.portal && options.tools ? "pending" : "unsupported") : options.tools ? "active" : "inactive" },
       { action: "color-picker", chord: null, state: session === "mac-os" ? "inactive" : "unsupported" },
     ],
-    utilities,
+    utilities: options.preview ? [...utilities, { id: "quick-preview", name: "Quick Preview", description: "Preview a selected image or plain-text file.", required: ["selected-files"], optional: [], implementation_stage: 4 }] : utilities,
     capabilities,
   };
 }
@@ -100,7 +101,17 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
   const selections: Record<FileTarget, SelectionSummary> = {
     "batch-rename": { count: options.tools ? sampleNames.length : 0, skipped: 0, names: [] },
     "image-resizer": { count: options.tools ? 2 : 0, skipped: 0, names: options.tools ? sampleNames.slice(0, 2) : [] },
+    "quick-preview": { count: 0, skipped: 0, names: [] },
   };
+  let preview: QuickPreview | null = null;
+  let activeTarget: FileTarget | null = null;
+  if (options.preview) Object.assign(window, {
+    __fixturePreview: (value: QuickPreview) => {
+      if (activeTarget !== "quick-preview") return;
+      preview = value;
+      (window as unknown as { __lduFiles?: { changed: () => void } }).__lduFiles?.changed();
+    },
+  });
   let progress: ResizeProgress | null = null;
   let awake: AwakeStatus = { active: false, indefinite: false, keep_display: false, remaining_seconds: null };
   const upper = (text: string) => text.toUpperCase();
@@ -116,9 +127,13 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
       if (transform === "json-pretty" && !text.trim().startsWith("{")) return Promise.reject({ text: "invalid-json" });
       return Promise.resolve({ text: (fake[transform] ?? ((t: string) => t))(text) });
     },
-    setDropTarget: () => Promise.resolve(),
+    setDropTarget: (target) => {
+      if (activeTarget === "quick-preview" && target !== activeTarget) preview = null;
+      activeTarget = target;
+      return Promise.resolve();
+    },
     fileSelection: (target) => Promise.resolve(structuredClone(selections[target])),
-    clearSelection: (target) => { selections[target] = { count: 0, skipped: 0, names: [] }; return Promise.resolve(); },
+    clearSelection: (target) => { if (target === "quick-preview") preview = null; selections[target] = { count: 0, skipped: 0, names: [] }; return Promise.resolve(); },
     chooseFiles: () => Promise.resolve(),
     renamePreview: (o) => {
       if (o.regex && o.search === "(") return Promise.reject({ rename: "invalid-pattern" });
@@ -145,6 +160,8 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
     },
     resizeStatus: () => Promise.resolve(progress && structuredClone(progress)),
     resizeCancel: () => Promise.resolve(),
+    previewStatus: () => Promise.resolve(preview),
+    previewPixels: () => Promise.resolve(Uint8Array.of(128, 64, 32, 255).buffer),
     setShortcut: (action, setting) => {
       if (setting.mode === "custom" && setting.chord.modifiers.length === 1 && setting.chord.modifiers[0] === "Meta" && setting.chord.key === "Space") {
         return Promise.reject({ shortcut: "reserved" });

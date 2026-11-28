@@ -183,13 +183,6 @@ struct ResizeStart {
     options: resize::Options,
 }
 
-fn utility_of(target: DropTarget) -> UtilityId {
-    match target {
-        DropTarget::BatchRename => UtilityId::BatchRename,
-        DropTarget::ImageResizer => UtilityId::ImageResizer,
-    }
-}
-
 fn activate(state: &mut AppState, id: UtilityId) -> Result<(), CommandError> {
     state
         .runtime
@@ -245,8 +238,12 @@ pub fn set_utility_enabled(
             state.sync_hotkeys();
             if !input.enabled {
                 // Disabled utilities keep no selection, plan or worker.
-                for target in [DropTarget::BatchRename, DropTarget::ImageResizer] {
-                    if utility_of(target) == input.id {
+                for target in [
+                    DropTarget::BatchRename,
+                    DropTarget::ImageResizer,
+                    DropTarget::QuickPreview,
+                ] {
+                    if target.utility() == input.id {
                         state.work.stop(target);
                     }
                 }
@@ -407,9 +404,9 @@ pub fn set_drop_target(
 ) -> Result<(), CommandError> {
     call(&window, &state, request.body(), |state, input: Target| {
         if let Some(target) = input.target {
-            activate(state, utility_of(target))?;
+            activate(state, target.utility())?;
         }
-        state.work.drop_target = input.target;
+        state.work.set_drop_target(input.target);
         Ok(())
     })
 }
@@ -422,10 +419,11 @@ pub fn file_selection(
     request: Request<'_>,
 ) -> Result<SelectionSummary, CommandError> {
     call(&window, &state, request.body(), |state, input: Utility| {
-        activate(state, utility_of(input.target))?;
+        activate(state, input.target.utility())?;
         Ok(match input.target {
             DropTarget::BatchRename => state.work.rename_summary(),
             DropTarget::ImageResizer => state.work.resize_summary(),
+            DropTarget::QuickPreview => state.work.quick_preview_summary(),
         })
     })
 }
@@ -437,7 +435,7 @@ pub fn clear_selection(
     request: Request<'_>,
 ) -> Result<(), CommandError> {
     call(&window, &state, request.body(), |state, input: Utility| {
-        activate(state, utility_of(input.target))?;
+        activate(state, input.target.utility())?;
         state.work.clear(input.target);
         Ok(())
     })
@@ -457,8 +455,19 @@ pub fn choose_files(
         &state,
         request.body(),
         move |state, input: Utility| {
-            activate(state, utility_of(input.target))?;
-            if crate::choose_files(&target_window, input.target) {
+            activate(state, input.target.utility())?;
+            let epoch = if input.target == DropTarget::QuickPreview {
+                if state.work.drop_target != Some(input.target) {
+                    return Err(CommandError::Unavailable);
+                }
+                state.work.preview_epoch()
+            } else {
+                0
+            };
+            if !state.file_panel {
+                return Err(CommandError::Unsupported);
+            }
+            if crate::choose_files(&target_window, input.target, epoch) {
                 Ok(())
             } else {
                 Err(CommandError::Unsupported)
@@ -627,10 +636,58 @@ pub fn resize_cancel(
     })
 }
 
+#[tauri::command]
+pub fn quick_preview_status(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<Option<crate::preview_work::Status>, CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate_quick_preview(state)?;
+        Ok(state.work.preview.status())
+    })
+}
+
+#[tauri::command]
+pub fn quick_preview_pixels(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<tauri::ipc::Response, CommandError> {
+    call(&window, &state, request.body(), |state, input: Id| {
+        activate_quick_preview(state)?;
+        state
+            .work
+            .preview
+            .pixels(input.id)
+            .map(tauri::ipc::Response::new)
+            .ok_or(CommandError::Stale)
+    })
+}
+
+fn activate_quick_preview(state: &mut AppState) -> Result<(), CommandError> {
+    if state.work.drop_target != Some(DropTarget::QuickPreview) {
+        return Err(CommandError::Unavailable);
+    }
+    activate(state, UtilityId::QuickPreview)
+}
+
 #[cfg(test)]
 mod work_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn preview_ipc_accepts_only_empty_status_and_a_raster_id() {
+        assert!(input::<Empty>(&InvokeBody::Json(json!({}))).is_ok());
+        assert!(input::<Id>(&InvokeBody::Json(json!({"id": 1}))).is_ok());
+        assert!(input::<Empty>(&InvokeBody::Json(json!({"path": "/tmp/input.txt"}))).is_err());
+        assert!(input::<Id>(&InvokeBody::Json(
+            json!({"id": 1, "path": "/tmp/input.png"})
+        ))
+        .is_err());
+        assert!(input::<Id>(&InvokeBody::Raw(vec![1])).is_err());
+    }
 
     #[test]
     fn work_inputs_are_strict_and_never_take_paths() {

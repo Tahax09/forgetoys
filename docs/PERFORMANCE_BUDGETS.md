@@ -96,3 +96,11 @@ Palette memory and five-minute idle CPU with the palette enabled, Linux and Inte
 | No utilities enabled | 0.010 % | 54–55 MB | CPU met (≤ 0.2 %); footprint above the 35 MiB quiescent target (known Stage 1 deviation: WebKit Networking helper and AppKit/SwiftUI state) |
 | Palette, Awake, Color Picker on; palette hidden and warm | 0.21–0.36 % | 99–108 MB | Within "palette at rest" (≤ 0.5 %, ≤ 140 MiB) |
 | Same after the hidden palette is released (2 min) | 0.013–0.020 % | 54.1–54.5 MB | Quiescent CPU met |
+
+## Quick Preview
+
+For a representative local 800 × 400 PNG, target p95 ≤ 150 ms for read, decode and scaling to 640 × 320 in a release build. The warm end-to-end target is p95 ≤ 400 ms from accepted selection to visible preview, including polling and drawing. Measure 30 selections per supported target, with cold loading, parser-limit fixtures and I/O cancellation reported separately. A synthetic decoder sample alone does not qualify the end-to-end budget.
+
+Preview admits one decoder worker and one pending selection. The input, decoder allocation request and raster payload have explicit bounds. Clear, page exit, disable and window close release the visible result without waiting for a read already in a system call. Idle previews require zero workers and no polling. [Utility limits](utilities/QUICK_PREVIEW.md#contract-and-limits)
+
+Native macOS ARM64 release core measurement on Apple M3 Pro, macOS 27.2.1. Across 30 test processes, the representative read, decode and resize took 2.4–2.7 ms, with a 2.7 ms p95. Peak RSS of the entire core test process was 9.8 MiB. The end-to-end, oversized-image peak memory and other-platform budgets remain to be measured.

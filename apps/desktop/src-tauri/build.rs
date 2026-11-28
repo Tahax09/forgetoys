@@ -22,6 +22,8 @@ fn main() {
             "resize_start",
             "resize_status",
             "resize_cancel",
+            "quick_preview_status",
+            "quick_preview_pixels",
             "set_shortcut",
             "palette_open",
             "take_route",

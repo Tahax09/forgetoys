@@ -27,7 +27,7 @@
 
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const snapshot = await invoke("dashboard_snapshot");
-  assert(snapshot.utilities.length === 6, "six native utility records");
+  assert(snapshot.utilities.length === 7, "seven native utility records");
   const mac = snapshot.session === "mac-os";
   const expected = mac ? "macos" : "fluent";
   if (mac) {
@@ -181,6 +181,18 @@
   assert([...dialog.querySelectorAll("button")].find((b) => b.textContent === "Save").disabled, "save disabled without capability");
   dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await waitFor(() => !document.querySelector("[role='dialog']"), "dialog closed on Escape");
+
+  navButton("Quick Preview").click();
+  await waitFor(() => heading("Quick Preview") && mainSwitch(), "Quick Preview navigation");
+  mainSwitch().click();
+  await waitFor(() => {
+    const canvas = document.querySelector("canvas.preview-raster");
+    const pixel = canvas?.getContext("2d")?.getImageData(0, 0, 1, 1).data;
+    return canvas?.width === 16 && canvas.height === 16 && pixel?.[0] === 128
+      && pixel[1] === 64 && pixel[2] === 32 && pixel[3] === 255;
+  }, "Quick Preview draws its selected PNG through raw IPC");
+  document.querySelector("canvas").closest("main").querySelector("button[role=switch]").click();
+  await waitFor(() => !document.querySelector("canvas.preview-raster"), "Quick Preview releases its raster on disable");
 
   navButton("General").click();
   await waitFor(() => document.querySelector("img.about-mark")?.naturalWidth > 0, "bundled ForgeToys image loaded under CSP");

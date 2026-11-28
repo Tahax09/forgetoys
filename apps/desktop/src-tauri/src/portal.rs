@@ -153,9 +153,9 @@ pub fn request(
     true
 }
 
-/// FileChooser.OpenFile with multiple selection. `done` receives local paths (empty when
+/// FileChooser.OpenFile with optional multiple selection. `done` receives local paths (empty when
 /// cancelled). Only `file://` URIs are accepted.
-pub fn open_files(folders: bool, done: Box<dyn FnOnce(Vec<PathBuf>) + Send>) {
+pub fn open_files(folders: bool, multiple: bool, done: Box<dyn FnOnce(Vec<PathBuf>) + Send>) {
     let Some(connection) = session() else {
         return done(Vec::new());
     };
@@ -166,7 +166,7 @@ pub fn open_files(folders: bool, done: Box<dyn FnOnce(Vec<PathBuf>) + Send>) {
         |token| {
             let opts = options(&[
                 ("handle_token", token),
-                ("multiple", true.to_variant()),
+                ("multiple", multiple.to_variant()),
                 ("directory", folders.to_variant()),
                 ("modal", true.to_variant()),
             ]);

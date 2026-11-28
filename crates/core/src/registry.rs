@@ -10,6 +10,7 @@ pub enum UtilityId {
     TextTransformations,
     Awake,
     ColorPicker,
+    QuickPreview,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Eq, Ord, PartialEq, PartialOrd)]
@@ -57,7 +58,7 @@ pub struct Utility {
 use Capability as C;
 use UtilityId as U;
 
-pub const UTILITIES: [Utility; 6] = [
+pub const UTILITIES: [Utility; 7] = [
     Utility {
         id: U::CommandPalette,
         name: "Command Palette",
@@ -112,6 +113,14 @@ pub const UTILITIES: [Utility; 6] = [
         ],
         implementation_stage: 3,
     },
+    Utility {
+        id: U::QuickPreview,
+        name: "Quick Preview",
+        description: "Preview a selected image or plain-text file.",
+        required: &[C::SelectedFiles],
+        optional: &[],
+        implementation_stage: 4,
+    },
 ];
 
 pub fn utility(id: UtilityId) -> &'static Utility {
@@ -135,7 +144,7 @@ mod tests {
             assert_eq!(serde_json::from_str::<UtilityId>(&json).unwrap(), item.id);
             assert!(names.insert(json));
         }
-        assert_eq!(names.len(), 6);
+        assert_eq!(names.len(), 7);
         assert!(serde_json::from_str::<UtilityId>("\"external\"").is_err());
     }
 

@@ -24,5 +24,6 @@ createRoot(root).render(query.has("palette") ? <Palette bridge={fixturePaletteBr
     nativeChrome: query.has("native"),
     tools: query.has("tools"),
     portal: query.has("portal"),
+    preview: query.has("preview"),
   })} />),
 );

@@ -260,3 +260,18 @@ Both Intel hosts ran macOS 15.7.9. They observed settings v2 at +0.51 s (PR) and
 A local AppKit and SwiftUI probe on macOS 27.2.1 reproduced a native navigation callback when the unmodified shell reflected the web route `awake` into the sidebar. The local fix uses an explicit sidebar selection binding, so reflected routes update selection and title without sending a navigation callback. The same probe confirmed that reflected routes no longer emit a callback and an explicit sidebar selection still sends one. Swift type-checked for both macOS architectures. The real local ARM64 WKWebView smoke passed in 2.8 s, with navigation continuing from Search to Color Picker and General. Frontend, Rust and repository checks passed. Hosted Intel behavior after this fix is unverified. The Intel timeout remains a dedicated reliability blocker, and B7.1 stays open. Stage 4 development stays pending under the [roadmap readiness criteria](../ROADMAP.md#branding-and-repository-readiness).
 
 The ignored `artifacts/b7.1/hosted-24c4dc2/` directory retains the two Intel native logs, phase times, process states, bounded stack samples, rendering results and local reproduction. The smoke deadlines and the required Verify jobs were preserved.
+
+## Stage 4.1 Quick Preview
+
+Local development was authorized from `a83ff68` on `feat/stage4-quick-preview`. The utility ships disabled by default. Its portable contract and operating limits are in [Quick Preview](../utilities/QUICK_PREVIEW.md).
+
+| Evidence | Result on the Stage 4.1 tree |
+| --- | --- |
+| Native macOS ARM64, Apple M3 Pro, macOS 27.2.1 | Locked Rust workspace checks passed, with 74 core tests and 20 desktop tests passing and one existing optional core benchmark ignored. The native WKWebView smoke exercised a measurement-only simulated drop through the actual host loader and verified the PNG pixel transfer, Canvas output, disable cleanup and settings migration. Interactive file panel and physical drag remain untested. |
+| macOS Swift compile checks | The Swift shell and panel adapter type-checked for ARM64 and x86-64. Stage 4.1 Intel hardware, translated Rust and WKWebView execution remain open. |
+| Browser fixtures | Seven Node tests and 218 Playwright checks passed on local macOS ARM64, including the existing 214 and four Quick Preview cases across Chromium, WebKit, macOS and Fluent presentations. The new cases cover keyboard operation, axe, literal markup, raster transfer, unsupported input, cancellation and route/disable cleanup. Baseline files and comparator settings are unchanged. |
+| Linux | Stage 4.1 Linux compile and native WebKitGTK execution, including Xvfb and real desktop sessions, were untested. The Fluent browser fixture ran on macOS. Hosted Linux B7.1 evidence covers `a83ff68`. |
+| Source security | Advisory checks report the existing `glib`, `proc-macro-error` and `chrono` findings. License, bans, source, dependency boundary and Gitleaks checks passed. Regenerated SPDX 2.3 source SBOM in `artifacts/stage4.1/source.spdx.json`. Linux production packaging stays blocked by RUSTSEC-2024-0429. |
+| Performance | Representative 800 × 400 PNG file read, decode and resize p95 was 2.7 ms over 30 core release samples. [Budgets and pending end-to-end checks](../PERFORMANCE_BUDGETS.md#quick-preview). |
+
+Core tests cover malformed and mismatched inputs, invalid encodings, oversized files and dimensions, directory and leaf symlinks, traversal, and cancellation. Host tests verify strict IPC and replacement/clear behavior. Native assistive technology, installed packaging, interactive file choice, all previously recorded platform gates and trademark clearance remain open. Local assets and logs are retained under the ignored `artifacts/stage4.1/` directory.
