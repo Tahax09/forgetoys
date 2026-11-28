@@ -42,6 +42,7 @@ export interface PageProps {
 }
 
 const QuickPreviewTool = lazy(() => import("./preview-tool"));
+const TextExtractorTool = lazy(() => import("./ocr-tool"));
 
 const tools: Partial<Record<UtilityId, (props: SettingsToolProps) => ReactNode>> = {
   "text-transformations": TextTransformationsTool,
@@ -50,6 +51,7 @@ const tools: Partial<Record<UtilityId, (props: SettingsToolProps) => ReactNode>>
   "command-palette": CommandPaletteTool,
   awake: AwakeTool,
   "color-picker": ColorPickerTool,
+  "text-extractor": (props) => <Suspense fallback={<p role="status">Loading Text Extractor…</p>}><TextExtractorTool {...props} /></Suspense>,
   "quick-preview": (props) => <Suspense fallback={<p role="status">Loading Quick Preview…</p>}><QuickPreviewTool {...props} /></Suspense>,
 };
 
@@ -74,6 +76,10 @@ function CapabilityBadge({ snapshot, capability }: { snapshot: Snapshot; capabil
   const status = capabilityStatus(snapshot, capability);
   const look = capabilityTone[status.state];
   return <Badge tone={look.tone} icon={look.icon}>{stateNames[status.state]}</Badge>;
+}
+
+function ocrUnavailable(snapshot: Snapshot, id: UtilityId) {
+  return id === "text-extractor" && capabilityStatus(snapshot, "offline-ocr").state !== "available";
 }
 
 function PlannedBadge({ stage }: { stage: number }) {
@@ -140,7 +146,7 @@ export function DashboardPage({ snapshot, heading, navigate, setUtility, busy, p
                   <span className="t-caption t-secondary">{utility.id in tools ? "Ready" : "Planned"}</span>
                 </button>
                 <ToggleSwitch checked={snapshot.settings.utilities[utility.id]} stateText={false} label={`Enable ${utility.name}`}
-                  disabled={busy || !snapshot.settings_writable} onChange={(on) => setUtility(utility.id, on)} />
+                  disabled={busy || !snapshot.settings_writable || ocrUnavailable(snapshot, utility.id)} onChange={(on) => setUtility(utility.id, on)} />
               </li>
             ))}
           </ul>
@@ -201,6 +207,9 @@ export function GeneralPage({ snapshot, heading, busy, setAppearance, setMenuBar
 }
 
 export function DiagnosticsPage({ snapshot, heading, busy, refresh }: PageProps) {
+  const capabilities = (Object.keys(capabilityNames) as Capability[]).filter((capability) => (
+    capability !== "offline-ocr" || snapshot.capabilities.some((status) => status.capability === capability)
+  ));
   return (
     <div className="page">
       <Title heading={heading}>Diagnostics</Title>
@@ -218,7 +227,7 @@ export function DiagnosticsPage({ snapshot, heading, busy, refresh }: PageProps)
         </dl>
       </SettingsGroup>
       <SettingsGroup header="Capabilities">
-        {(Object.keys(capabilityNames) as Capability[]).map((capability) => (
+        {capabilities.map((capability) => (
           <SettingsCard key={capability} header={capabilityNames[capability]} description={capabilityStatus(snapshot, capability).detail}>
             <CapabilityBadge snapshot={snapshot} capability={capability} />
           </SettingsCard>
@@ -232,6 +241,7 @@ export function UtilityPage({ snapshot, heading, busy, platform, setUtility, uti
   const Tool = tools[utility.id];
   const [editing, setEditing] = useState<{ capability: Capability; opener: HTMLElement }>();
   const enabled = snapshot.settings.utilities[utility.id];
+  const unsupported = ocrUnavailable(snapshot, utility.id);
   const capabilities = [...utility.required.map((c) => [c, true] as const), ...utility.optional.map((c) => [c, false] as const)];
   const editingStatus = editing && capabilityStatus(snapshot, editing.capability);
   return (
@@ -242,19 +252,19 @@ export function UtilityPage({ snapshot, heading, busy, platform, setUtility, uti
         <div>
           <p className="t-secondary m-0">{utility.description}</p>
           <div className="page-badges">
-            {Tool ? <Badge tone="success" icon="checkmarkCircle-filled">Available</Badge> : <PlannedBadge stage={utility.implementation_stage} />}
+            {unsupported ? <CapabilityBadge snapshot={snapshot} capability="offline-ocr" /> : Tool ? <Badge tone="success" icon="checkmarkCircle-filled">Available</Badge> : <PlannedBadge stage={utility.implementation_stage} />}
             {utility.id === "color-picker" && <Badge tone="neutral" icon="color-regular">Color math ready</Badge>}
           </div>
         </div>
       </div>
       <SettingsGroup>
         <SettingsCard icon={utilityIcons[utility.id]} headerId={`${utility.id}-enable`} header={`Enable ${utility.name}`}>
-          <ToggleSwitch labelledBy={`${utility.id}-enable`} checked={enabled} disabled={busy || !snapshot.settings_writable}
+          <ToggleSwitch labelledBy={`${utility.id}-enable`} checked={enabled} disabled={busy || !snapshot.settings_writable || unsupported}
             onChange={(on) => setUtility(utility.id, on)} />
         </SettingsCard>
       </SettingsGroup>
-      {Tool && enabled && <Tool bridge={bridge} mac={platform === "mac"} filePanel={snapshot.file_panel} announce={announce} snapshot={snapshot} platform={platform} update={update} />}
-      {Tool && !enabled && (
+      {Tool && enabled && !unsupported && <Tool bridge={bridge} mac={platform === "mac"} filePanel={snapshot.file_panel} announce={announce} snapshot={snapshot} platform={platform} update={update} />}
+      {Tool && !enabled && !unsupported && (
         <div className="mt-2">
           <InfoBar title={`Turn on ${utility.name} to use it`}>It runs only when you use it. Nothing runs in the background.</InfoBar>
         </div>

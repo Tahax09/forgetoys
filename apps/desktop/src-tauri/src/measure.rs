@@ -110,14 +110,14 @@ pub fn page_loaded(window: &Webview, payload: &PageLoadPayload<'_>) {
     }
 }
 
-/// QA only: simulates a user drop of every file in FORGETOYS_MEASURE_DROP_RENAME /
-/// FORGETOYS_MEASURE_DROP_RESIZE once the page makes that utility the drop target.
+/// QA only: simulates a user drop of each supplied fixture once the page is its drop target.
 pub fn qa_drops(app: &AppHandle) {
     use crate::work::DropTarget;
     for (variable, target) in [
         ("FORGETOYS_MEASURE_DROP_RENAME", DropTarget::BatchRename),
         ("FORGETOYS_MEASURE_DROP_RESIZE", DropTarget::ImageResizer),
         ("FORGETOYS_MEASURE_DROP_PREVIEW", DropTarget::QuickPreview),
+        ("FORGETOYS_MEASURE_DROP_OCR", DropTarget::TextExtractor),
     ] {
         let Some(dir) = std::env::var_os(variable).map(PathBuf::from) else {
             continue;

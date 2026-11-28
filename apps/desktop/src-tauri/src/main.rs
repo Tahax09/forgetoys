@@ -8,6 +8,7 @@ mod measure;
 mod native;
 #[cfg(target_os = "macos")]
 mod native_shell;
+mod ocr_work;
 mod palette;
 mod platform;
 #[cfg(target_os = "linux")]
@@ -62,7 +63,7 @@ pub struct RouteRequest {
 }
 
 /// Every registered utility runs on demand: no background instance, work only on request.
-fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 7] {
+fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 8] {
     [
         (
             UtilityId::BatchRename,
@@ -74,6 +75,7 @@ fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 7] {
         (UtilityId::Awake, on_demand),
         (UtilityId::ColorPicker, on_demand),
         (UtilityId::QuickPreview, on_demand),
+        (UtilityId::TextExtractor, on_demand),
     ]
 }
 
@@ -170,8 +172,20 @@ impl AppState {
             status: LoadStatus::ReadOnlyStorageError,
         });
         let session = Session::current();
-        #[allow(unused_mut)]
         let mut capabilities = session.capabilities();
+        capabilities.push(CapabilityStatus {
+            capability: Capability::OfflineOcr,
+            state: if cfg!(target_os = "macos") {
+                CapabilityState::Available
+            } else {
+                CapabilityState::Unsupported
+            },
+            detail: if cfg!(target_os = "macos") {
+                "Apple Vision on this Mac"
+            } else {
+                "Offline OCR is unavailable on this Linux build"
+            },
+        });
         #[cfg(target_os = "linux")]
         let portals = platform::apply_portals(&mut capabilities, session, portal::probe());
         let mut runtime = Runtime::with_factories(factories());
@@ -402,6 +416,7 @@ fn dashboard(app: &AppHandle) -> tauri::Result<()> {
         tauri::WindowEvent::Destroyed => {
             if let Ok(mut state) = drop_app.state::<Mutex<AppState>>().lock() {
                 state.work.stop(work::DropTarget::QuickPreview);
+                state.work.stop(work::DropTarget::TextExtractor);
             }
         }
         _ => {}
@@ -426,9 +441,9 @@ pub fn receive_files(
     let Some(target) = target.or(state.work.drop_target) else {
         return false;
     };
-    if target == work::DropTarget::QuickPreview
+    if target.scoped_selection()
         && (state.work.drop_target != Some(target)
-            || panel_epoch.is_some_and(|epoch| epoch != state.work.preview_epoch()))
+            || panel_epoch.is_some_and(|epoch| epoch != state.work.selection_epoch()))
     {
         return false;
     }
@@ -509,7 +524,7 @@ pub fn choose_files(window: &tauri::WebviewWindow, target: work::DropTarget, epo
         let folders = target == work::DropTarget::BatchRename;
         portal::open_files(
             folders,
-            target != work::DropTarget::QuickPreview,
+            !target.scoped_selection(),
             Box::new(move |paths| {
                 if !paths.is_empty() {
                     let handle = app.clone();
@@ -545,7 +560,7 @@ pub fn shell_select(window: &tauri::WebviewWindow, route: &'static str) -> bool 
     false
 }
 
-pub const SHELL_ROUTES: [&str; 11] = [
+pub const SHELL_ROUTES: [&str; 12] = [
     "dashboard",
     "general",
     "awake",
@@ -555,6 +570,7 @@ pub const SHELL_ROUTES: [&str; 11] = [
     "batch-rename",
     "image-resizer",
     "quick-preview",
+    "text-extractor",
     "diagnostics",
     "search",
 ];
@@ -622,6 +638,11 @@ fn main() {
             ipc::resize_cancel,
             ipc::quick_preview_status,
             ipc::quick_preview_pixels,
+            ipc::ocr_capabilities,
+            ipc::ocr_status,
+            ipc::ocr_start,
+            ipc::ocr_cancel,
+            ipc::ocr_copy,
             ipc::set_shortcut,
             ipc::palette_open,
             ipc::take_route,

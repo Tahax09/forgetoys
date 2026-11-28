@@ -192,11 +192,11 @@ fn text(bytes: Vec<u8>) -> Result<Content, Error> {
     Ok(Content::Text { text, encoding })
 }
 
-fn raster(
+fn decode_raster(
     bytes: Vec<u8>,
     format: ImageFormat,
     cancelled: &dyn Fn() -> bool,
-) -> Result<Content, Error> {
+) -> Result<DynamicImage, Error> {
     if image::guess_format(&bytes).ok() != Some(format) {
         return Err(Error::InvalidImage);
     }
@@ -222,42 +222,86 @@ fn raster(
     check_cancel(cancelled)?;
     let image = DynamicImage::from_decoder(decoder).map_err(|_| Error::InvalidImage)?;
     check_cancel(cancelled)?;
+    Ok(image)
+}
+
+fn load_raster(
+    path: &Path,
+    format: ImageFormat,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<DynamicImage, Error> {
+    decode_raster(
+        read_bounded(path, IMAGE_BYTES, cancelled)?,
+        format,
+        cancelled,
+    )
+}
+
+fn preview_raster(image: DynamicImage) -> Content {
+    let (width, height) = (image.width(), image.height());
     let image = if width > RASTER_EDGE || height > RASTER_EDGE {
         image.resize(RASTER_EDGE, RASTER_EDGE, FilterType::Triangle)
     } else {
         image
     };
     let rgba = image.into_rgba8();
-    Ok(Content::Image {
+    Content::Image {
         width: rgba.width(),
         height: rgba.height(),
         rgba: rgba.into_raw(),
-    })
+    }
+}
+
+fn image_format(suffix: &str) -> Option<ImageFormat> {
+    match suffix {
+        "png" => Some(ImageFormat::Png),
+        "jpg" | "jpeg" => Some(ImageFormat::Jpeg),
+        _ => None,
+    }
+}
+
+fn suffix(path: &Path) -> String {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+pub(crate) fn ocr_image(
+    path: &Path,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<image::GrayImage, Error> {
+    let format = image_format(&suffix(path)).ok_or(Error::UnsupportedFormat)?;
+    let image = load_raster(path, format, cancelled)?;
+    check_cancel(cancelled)?;
+    if image.color().has_alpha() {
+        let rgba = image.into_rgba8();
+        let mut gray = image::GrayImage::new(rgba.width(), rgba.height());
+        for (output, input) in gray.pixels_mut().zip(rgba.pixels()) {
+            use image::Pixel;
+            let ink = u32::from(input.to_luma().0[0]);
+            let alpha = u32::from(input.0[3]);
+            output.0[0] = ((ink * alpha + 255 * (255 - alpha) + 127) / 255) as u8;
+        }
+        return Ok(gray);
+    }
+    Ok(image.into_luma8())
 }
 
 /// Opens only regular files at absolute paths supplied by the host selection adapter.
 pub fn load(path: &Path, cancelled: &dyn Fn() -> bool) -> Result<Content, Error> {
     check_cancel(cancelled)?;
-    let suffix = path
-        .extension()
-        .and_then(|s| s.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let result = match suffix.as_str() {
-        "png" => raster(
-            read_bounded(path, IMAGE_BYTES, cancelled)?,
-            ImageFormat::Png,
-            cancelled,
-        ),
-        "jpg" | "jpeg" => raster(
-            read_bounded(path, IMAGE_BYTES, cancelled)?,
-            ImageFormat::Jpeg,
-            cancelled,
-        ),
-        "txt" | "md" | "log" | "csv" | "tsv" | "json" => {
+    let suffix = suffix(path);
+    let result = match image_format(&suffix) {
+        Some(format) => Ok(preview_raster(load_raster(path, format, cancelled)?)),
+        None if matches!(
+            suffix.as_str(),
+            "txt" | "md" | "log" | "csv" | "tsv" | "json"
+        ) =>
+        {
             text(read_bounded(path, TEXT_BYTES, cancelled)?)
         }
-        _ => Err(Error::UnsupportedFormat),
+        None => Err(Error::UnsupportedFormat),
     };
     check_cancel(cancelled)?;
     result
@@ -431,5 +475,48 @@ mod tests {
             .save(&wide)
             .unwrap();
         assert!(matches!(load(&wide, &|| false), Err(Error::TooLarge)));
+    }
+
+    #[test]
+    fn ocr_reuses_image_safety_checks_and_preserves_resolution() {
+        use crate::ocr::{Control, Error as OcrError, Raster, RECOGNITION_LIMIT};
+        let dir = Scratch::new();
+        let path = dir.0.join("ink.png");
+        let mut image = image::RgbaImage::from_pixel(800, 400, image::Rgba([0, 0, 0, 0]));
+        image.put_pixel(0, 0, image::Rgba([0, 0, 0, 255]));
+        image.save(&path).unwrap();
+        let control = Control::new(RECOGNITION_LIMIT);
+        let raster = Raster::from_file(&path, &control).unwrap();
+        let (width, height, bytes) = raster.as_gray();
+        assert_eq!((width, height), (800, 400));
+        assert_eq!(&bytes[..3], [0, 255, 255]);
+
+        let link = dir.0.join("link.png");
+        std::os::unix::fs::symlink(path, &link).unwrap();
+        assert!(matches!(
+            Raster::from_file(&link, &control),
+            Err(OcrError::UnsafeFile)
+        ));
+        let broken = dir.write("broken.png", b"\x89PNG\r\n\x1a\ninvalid");
+        assert!(matches!(
+            Raster::from_file(&broken, &control),
+            Err(OcrError::InvalidImage)
+        ));
+        let oversized = dir.write("large.png", b"");
+        File::options()
+            .write(true)
+            .open(&oversized)
+            .unwrap()
+            .set_len(IMAGE_BYTES as u64 + 1)
+            .unwrap();
+        assert!(matches!(
+            Raster::from_file(&oversized, &control),
+            Err(OcrError::TooLarge)
+        ));
+        control.cancel();
+        assert!(matches!(
+            Raster::from_file(&broken, &control),
+            Err(OcrError::Cancelled)
+        ));
     }
 }

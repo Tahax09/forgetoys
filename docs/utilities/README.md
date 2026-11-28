@@ -22,3 +22,4 @@ Each utility record states: implementation strategy, upstream references, reused
 | Command Palette | 3 · implemented | [COMMAND_PALETTE.md](COMMAND_PALETTE.md) |
 | Awake | 3 · implemented | [AWAKE.md](AWAKE.md) |
 | Quick Preview | 4.1 · implemented | [QUICK_PREVIEW.md](QUICK_PREVIEW.md) |
+| Text Extractor | 4.2 · macOS image OCR, screen capture pending qualification | [TEXT_EXTRACTOR.md](TEXT_EXTRACTOR.md) |

@@ -24,6 +24,11 @@ fn main() {
             "resize_cancel",
             "quick_preview_status",
             "quick_preview_pixels",
+            "ocr_capabilities",
+            "ocr_status",
+            "ocr_start",
+            "ocr_cancel",
+            "ocr_copy",
             "set_shortcut",
             "palette_open",
             "take_route",
@@ -51,6 +56,7 @@ fn main() {
 fn build_native_shell() {
     println!("cargo:rerun-if-changed=native/Shell.swift");
     println!("cargo:rerun-if-changed=native/Utilities.swift");
+    println!("cargo:rerun-if-changed=native/VisionText.swift");
     println!("cargo:rerun-if-env-changed=DEVELOPER_DIR");
     println!("cargo:rerun-if-env-changed=TOOLCHAINS");
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
@@ -81,11 +87,14 @@ fn build_native_shell() {
         ])
         .args(["-module-name", "ForgeToysShell", "-target"])
         .arg(format!("{arch}-apple-macosx14.0"))
+        .arg("-module-cache-path")
+        .arg(out.join("swift-module-cache"))
         .args([
             "-sdk",
             &sdk,
             "native/Shell.swift",
             "native/Utilities.swift",
+            "native/VisionText.swift",
             "-o",
         ])
         .arg(out.join("libForgeToysShell.a"))
@@ -103,7 +112,14 @@ fn build_native_shell() {
     println!("cargo:rustc-link-search=native={}", toolchain_lib.display());
     println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");
     println!("cargo:rustc-link-lib=static=ForgeToysShell");
-    for framework in ["AppKit", "SwiftUI", "WebKit"] {
+    for framework in [
+        "AppKit",
+        "SwiftUI",
+        "WebKit",
+        "ScreenCaptureKit",
+        "Vision",
+        "CoreML",
+    ] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
     println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");

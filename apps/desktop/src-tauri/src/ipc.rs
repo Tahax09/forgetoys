@@ -8,6 +8,7 @@ use forgetoys_core::{
     awake::{AwakeError, Request as AwakeRequest, Status as AwakeStatus},
     calc::CalcError,
     color::{self, Color, Contrast, ContrastError, Format, ParseError},
+    ocr::{self, Language},
     palette::Hit,
     registry::UtilityId,
     rename::{self, PendingJournal, Report},
@@ -44,6 +45,7 @@ pub enum CommandError {
     Color(ParseError),
     Contrast(ContrastError),
     Calc(CalcError),
+    Ocr(ocr::Error),
 }
 
 pub fn trusted_url(url: &Url) -> bool {
@@ -242,6 +244,7 @@ pub fn set_utility_enabled(
                     DropTarget::BatchRename,
                     DropTarget::ImageResizer,
                     DropTarget::QuickPreview,
+                    DropTarget::TextExtractor,
                 ] {
                     if target.utility() == input.id {
                         state.work.stop(target);
@@ -424,6 +427,7 @@ pub fn file_selection(
             DropTarget::BatchRename => state.work.rename_summary(),
             DropTarget::ImageResizer => state.work.resize_summary(),
             DropTarget::QuickPreview => state.work.quick_preview_summary(),
+            DropTarget::TextExtractor => state.work.ocr_summary(),
         })
     })
 }
@@ -456,11 +460,11 @@ pub fn choose_files(
         request.body(),
         move |state, input: Utility| {
             activate(state, input.target.utility())?;
-            let epoch = if input.target == DropTarget::QuickPreview {
+            let epoch = if input.target.scoped_selection() {
                 if state.work.drop_target != Some(input.target) {
                     return Err(CommandError::Unavailable);
                 }
-                state.work.preview_epoch()
+                state.work.selection_epoch()
             } else {
                 0
             };
@@ -672,10 +676,158 @@ fn activate_quick_preview(state: &mut AppState) -> Result<(), CommandError> {
     activate(state, UtilityId::QuickPreview)
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum OcrSource {
+    Image,
+    Region,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OcrStart {
+    source: OcrSource,
+    language: Language,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OcrCopy<'a> {
+    text: &'a str,
+}
+
+#[derive(Serialize)]
+pub struct OcrCapabilities {
+    languages: Vec<Language>,
+    region: bool,
+    clipboard: bool,
+}
+
+#[derive(Serialize)]
+pub struct OcrSnapshot {
+    selected: Option<String>,
+    status: Option<crate::ocr_work::Status>,
+}
+
+fn activate_ocr(state: &mut AppState) -> Result<(), CommandError> {
+    if state.work.drop_target != Some(DropTarget::TextExtractor) {
+        return Err(CommandError::Unavailable);
+    }
+    activate(state, UtilityId::TextExtractor)
+}
+
+#[tauri::command]
+pub fn ocr_capabilities(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<OcrCapabilities, CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate_ocr(state)?;
+        Ok(OcrCapabilities {
+            languages: crate::ocr_work::languages(),
+            region: crate::ocr_work::REGION_AVAILABLE,
+            clipboard: state.capability(forgetoys_core::registry::Capability::Clipboard),
+        })
+    })
+}
+
+#[tauri::command]
+pub fn ocr_status(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<OcrSnapshot, CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate_ocr(state)?;
+        Ok(OcrSnapshot {
+            selected: state.work.ocr.selection(),
+            status: state.work.ocr.status(),
+        })
+    })
+}
+
+#[tauri::command]
+pub fn ocr_start(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call(&window, &state, request.body(), |state, input: OcrStart| {
+        activate_ocr(state)?;
+        match input.source {
+            OcrSource::Image => state.work.ocr.image(input.language),
+            OcrSource::Region => state.work.ocr.region(app, input.language),
+        }
+        .map_err(CommandError::Ocr)
+    })
+}
+
+#[tauri::command]
+pub fn ocr_cancel(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate_ocr(state)?;
+        state.work.ocr.cancel();
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn ocr_copy(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call(
+        &window,
+        &state,
+        request.body(),
+        |state, input: OcrCopy<'_>| {
+            activate_ocr(state)?;
+            if !state.work.ocr.can_copy()
+                || !state.capability(forgetoys_core::registry::Capability::Clipboard)
+            {
+                return Err(CommandError::Unavailable);
+            }
+            ocr::validate_text(input.text).map_err(CommandError::Ocr)?;
+            if !crate::native::copy_text(input.text) {
+                return Err(CommandError::Unsupported);
+            }
+            Ok(())
+        },
+    )
+}
+
 #[cfg(test)]
 mod work_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn ocr_ipc_uses_closed_source_and_language_and_refuses_paths() {
+        assert!(input::<OcrStart>(&InvokeBody::Json(
+            json!({"source": "image", "language": "italian"})
+        ))
+        .is_ok());
+        for value in [
+            json!({"source": "image", "language": "eng+ara"}),
+            json!({"source": "file", "language": "english"}),
+            json!({"source": "region", "language": "arabic", "width": 100}),
+            json!({"source": "image", "language": "english", "path": "/tmp/image.png"}),
+        ] {
+            assert!(input::<OcrStart>(&InvokeBody::Json(value)).is_err());
+        }
+        assert!(input::<OcrCopy>(&InvokeBody::Raw(vec![1, 2])).is_err());
+        assert!(input::<OcrCopy>(&InvokeBody::Json(
+            json!({"text": "سلام", "path": "/tmp/image.png"})
+        ))
+        .is_err());
+    }
 
     #[test]
     fn preview_ipc_accepts_only_empty_status_and_a_raster_id() {

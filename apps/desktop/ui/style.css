@@ -472,3 +472,5 @@ textarea { font: inherit; color: inherit; }
 .quick-preview { padding: var(--size-160); }
 .preview-text { display: block; inline-size: 100%; resize: none; border: 0; background: transparent; color: inherit; max-block-size: var(--size-3200); margin: 0; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--font-mono); }
 .preview-raster { display: block; max-inline-size: 100%; max-block-size: var(--size-3200); inline-size: auto; block-size: auto; margin-inline: auto; }
+
+.ocr-result { display: grid; gap: var(--size-80); padding: var(--size-160); }

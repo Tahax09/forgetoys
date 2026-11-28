@@ -5,11 +5,13 @@ export type UtilityId =
   | "text-transformations"
   | "awake"
   | "color-picker"
-  | "quick-preview";
+  | "quick-preview"
+  | "text-extractor";
 
 export type Capability =
   | "app-catalog"
   | "selected-files"
+  | "offline-ocr"
   | "clipboard"
   | "idle-inhibit"
   | "manual-color-entry"
@@ -141,6 +143,11 @@ export interface DesktopBridge {
   resizeCancel(id: number): Promise<void>;
   previewStatus(): Promise<QuickPreview | null>;
   previewPixels(id: number): Promise<ArrayBuffer>;
+  ocrCapabilities(): Promise<OcrCapabilities>;
+  ocrStatus(): Promise<OcrSnapshot>;
+  ocrStart(source: OcrSource, language: OcrLanguage): Promise<void>;
+  ocrCancel(): Promise<void>;
+  ocrCopy(text: string): Promise<void>;
   setShortcut(action: ShortcutAction, setting: ShortcutSetting): Promise<Snapshot>;
   openPalette(): Promise<void>;
   takeRoute(): Promise<{ route: string; pick: boolean } | null>;
@@ -153,7 +160,16 @@ export interface DesktopBridge {
   colorHistory(enabled: boolean, remove: string | null, clear: boolean): Promise<Snapshot>;
 }
 
-export type FileTarget = "batch-rename" | "image-resizer" | "quick-preview";
+export type FileTarget = "batch-rename" | "image-resizer" | "quick-preview" | "text-extractor";
+
+export type OcrLanguage = "english" | "italian" | "arabic";
+export type OcrSource = "image" | "region";
+export type OcrError = "choose-one" | "missing-image" | "unsupported-format" | "unsafe-file" | "invalid-image" |
+  "too-large" | "read-failed" | "language-unavailable" | "permission-denied" | "capture-unavailable" |
+  "engine-unavailable" | "engine-failed" | "cancelled" | "timed-out";
+export type OcrStatus = { kind: "region" | "running" } | { kind: "result"; text: string } | { kind: "failed"; error: OcrError };
+export interface OcrCapabilities { languages: OcrLanguage[]; region: boolean; clipboard: boolean }
+export interface OcrSnapshot { selected: string | null; status: OcrStatus | null }
 
 export type PreviewError = "choose-one" | "unsupported-format" | "unsafe-file" | "read-failed" | "too-large" | "invalid-text" | "invalid-image" | "cancelled";
 export type QuickPreview = { id: number; name: string } & (
@@ -285,6 +301,7 @@ export function errorCode(error: unknown): string {
 export const capabilityNames: Record<Capability, string> = {
   "app-catalog": "Application catalog",
   "selected-files": "File selection",
+  "offline-ocr": "Offline text recognition",
   clipboard: "Clipboard",
   "idle-inhibit": "Sleep inhibition",
   "manual-color-entry": "Manual color entry",

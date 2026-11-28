@@ -27,7 +27,7 @@
 
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const snapshot = await invoke("dashboard_snapshot");
-  assert(snapshot.utilities.length === 7, "seven native utility records");
+  assert(snapshot.utilities.length === 8, "eight native utility records");
   const mac = snapshot.session === "mac-os";
   const expected = mac ? "macos" : "fluent";
   if (mac) {
@@ -193,6 +193,25 @@
   }, "Quick Preview draws its selected PNG through raw IPC");
   document.querySelector("canvas").closest("main").querySelector("button[role=switch]").click();
   await waitFor(() => !document.querySelector("canvas.preview-raster"), "Quick Preview releases its raster on disable");
+
+  navButton("Text Extractor").click();
+  await waitFor(() => heading("Text Extractor") && mainSwitch(), "Text Extractor navigation");
+  if (mac) {
+    assert(mainSwitch().getAttribute("aria-checked") === "false", "OCR starts disabled");
+    mainSwitch().click();
+    const button = (name) => [...document.querySelectorAll("main button")].find((entry) => entry.textContent === name);
+    await waitFor(() => button("Recognize text") && !button("Recognize text").disabled, "OCR has a selected PNG");
+    assert(await fails(invoke("ocr_start", { source: "image", language: "english", path: "/tmp/invalid.png" }), "invalid-input"), "OCR refuses caller paths");
+    button("Recognize text").click();
+    const result = () => document.querySelector(".ocr-result textarea");
+    await waitFor(() => result()?.value.startsWith("Local text recognition works offline."), "Vision result reaches the editable field");
+    await invoke("ocr_copy", { text: "Edited OCR — مرحبا" });
+    mainSwitch().click();
+    await waitFor(() => !result(), "OCR editor released on disable");
+    assert(await fails(invoke("ocr_status", {}), "unavailable"), "OCR IPC disabled off route");
+  } else {
+    assert(mainSwitch().disabled && document.querySelector("main").textContent.includes("Offline OCR is unavailable"), "Linux OCR capability remains unavailable");
+  }
 
   navButton("General").click();
   await waitFor(() => document.querySelector("img.about-mark")?.naturalWidth > 0, "bundled ForgeToys image loaded under CSP");

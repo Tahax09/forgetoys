@@ -75,6 +75,12 @@ def main():
         env["FORGETOYS_MEASURE_DROP_RESIZE"] = str(resize_dir)
         # The smoke copies a color explicitly; keep and restore the user's clipboard.
         mac = sys.platform == "darwin"
+        if mac:
+            ocr_dir = root / "drop-ocr"
+            ocr_dir.mkdir()
+            fixtures = Path(__file__).resolve().parents[1] / "apps/desktop/tests/ocr-fixtures"
+            (ocr_dir / "english.png").write_bytes((fixtures / "english.png").read_bytes())
+            env["FORGETOYS_MEASURE_DROP_OCR"] = str(ocr_dir.resolve())
         saved_clipboard = subprocess.run(["pbpaste"], capture_output=True).stdout if mac else b""
         def assertions():
             return subprocess.run(["pmset", "-g", "assertions"], capture_output=True, text=True).stdout
@@ -98,12 +104,12 @@ def main():
                         time.sleep(0.15)
                         continue
                     version = settings["version"]
-                    if version in (0, 3) and version != last_version:
+                    if version in (0, 4) and version != last_version:
                         print(f"Smoke +{time.monotonic() - started:.2f}s observed settings v{version}", flush=True)
                         last_version = version
                     # Identity import copies the v0 fixture before the store rewrites it.
                     if version != 0 and settings["appearance"] == "light":
-                        assert version == 3
+                        assert version == 4
                         assert legacy_settings.read_bytes() == original_settings
                         archives = list((root / "config").glob("settings-v0-*.json"))
                         assert len(archives) == 1 and archives[0].read_bytes() == original_settings, archives
@@ -114,13 +120,13 @@ def main():
                         assert settings["utilities"]["color-picker"]
                         assert settings["utilities"]["awake"]
                         if mac:
-                            assert subprocess.run(["pbpaste"], capture_output=True, text=True).stdout == "rgb(1, 2, 3)"
+                            assert subprocess.run(["pbpaste"], capture_output=True, text=True).stdout == "Edited OCR — مرحبا"
                             held = [line for line in assertions().splitlines() if "ForgeToys Awake" in line]
                             assert held and "PreventUserIdleDisplaySleep" in held[0], held
                         assert not settings["menu_bar"]
                         events = (root / "state/events.jsonl").read_text()
                         # Unknown utility, extra field, extra text field and smuggled paths (the ACL stops palette commands earlier).
-                        assert events.count("rejected-ipc") == 4, events.count("rejected-ipc")
+                        assert events.count("rejected-ipc") == (5 if mac else 4), events.count("rejected-ipc")
                         assert sorted(p.name for p in rename_dir.iterdir()) == ["Image One.txt", "Image Two.txt"], list(rename_dir.iterdir())
                         assert (rename_dir / "Image One.txt").read_text() == "photo one.txt"
                         assert sorted(p.name for p in resize_dir.iterdir()) == ["pixel (Thumb).png", "pixel.png"], list(resize_dir.iterdir())
@@ -136,7 +142,7 @@ def main():
                         if mac:
                             assert "ForgeToys Awake" not in assertions(), "assertion released on quit"
                         print(f"Smoke completed in {time.monotonic() - started:.1f} s.")
-                        print("Native WebView passed focus, native IPC, Stage 2 and 3 commands (real hot key registration, IOPM assertion held and released on quit, explicit copy), Quick Preview raster and disable cleanup, shortcut dialog, theme, CSP and persisted settings checks.")
+                        print("Native WebView passed focus, native IPC, Stage 2 and 3 commands (real hot key registration, IOPM assertion held and released on quit, explicit copy), Quick Preview raster and disable cleanup, Text Extractor on macOS, shortcut dialog, theme, CSP and persisted settings checks.")
                         return
                     time.sleep(0.15)
                 elapsed = time.monotonic() - started

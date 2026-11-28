@@ -11,6 +11,7 @@ pub enum UtilityId {
     Awake,
     ColorPicker,
     QuickPreview,
+    TextExtractor,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Eq, Ord, PartialEq, PartialOrd)]
@@ -18,6 +19,7 @@ pub enum UtilityId {
 pub enum Capability {
     AppCatalog,
     SelectedFiles,
+    OfflineOcr,
     Clipboard,
     IdleInhibit,
     ManualColorEntry,
@@ -58,7 +60,7 @@ pub struct Utility {
 use Capability as C;
 use UtilityId as U;
 
-pub const UTILITIES: [Utility; 7] = [
+pub const UTILITIES: [Utility; 8] = [
     Utility {
         id: U::CommandPalette,
         name: "Command Palette",
@@ -121,6 +123,14 @@ pub const UTILITIES: [Utility; 7] = [
         optional: &[],
         implementation_stage: 4,
     },
+    Utility {
+        id: U::TextExtractor,
+        name: "Text Extractor",
+        description: "Recognize editable text in a selected image or screen region.",
+        required: &[C::OfflineOcr],
+        optional: &[C::SelectedFiles, C::Clipboard],
+        implementation_stage: 4,
+    },
 ];
 
 pub fn utility(id: UtilityId) -> &'static Utility {
@@ -144,7 +154,7 @@ mod tests {
             assert_eq!(serde_json::from_str::<UtilityId>(&json).unwrap(), item.id);
             assert!(names.insert(json));
         }
-        assert_eq!(names.len(), 7);
+        assert_eq!(names.len(), 8);
         assert!(serde_json::from_str::<UtilityId>("\"external\"").is_err());
     }
 

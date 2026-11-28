@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { AwakeStatus, CapabilityStatus, DesktopBridge, PaletteBridge, PaletteHit, FileTarget, QuickPreview, RenameRow, ResizeProgress, SelectionSummary, Snapshot, Utility } from "../ui/model.ts";
+import type { AwakeStatus, CapabilityStatus, DesktopBridge, PaletteBridge, PaletteHit, FileTarget, OcrSnapshot, QuickPreview, RenameRow, ResizeProgress, SelectionSummary, Snapshot, Utility } from "../ui/model.ts";
 
 const utilities: Utility[] = [
   { id: "command-palette", name: "Command Palette", description: "Find applications and run built-in actions.", required: ["app-catalog"], optional: ["global-shortcut"], implementation_stage: 3 },
@@ -21,6 +21,7 @@ export interface FixtureOptions {
   /** Wayland desktop that offers the GlobalShortcuts portal (bindings await confirmation). */
   portal?: boolean;
   preview?: boolean;
+  ocr?: boolean;
 }
 
 const sampleNames = ["IMG_0001.JPG", "IMG_0002.JPG", "holiday notes.txt", "Report (final).docx"];
@@ -49,6 +50,12 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       { capability: "idle-inhibit", state: "available", detail: "IOKit power assertion, released when Awake stops, expires or the app quits." },
     );
   }
+  if (options.ocr) {
+    capabilities.push({
+      capability: "offline-ocr", state: session === "mac-os" ? "available" : "unsupported",
+      detail: session === "mac-os" ? "Local fixture engine" : "Offline OCR is unavailable on this Linux build",
+    });
+  }
   if (options.allStates) {
     capabilities.push(
       { capability: "clipboard", state: "denied", detail: "The desktop denied access." },
@@ -63,7 +70,7 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       shortcuts: { "command-palette": { mode: "default" }, "color-picker": { mode: "default" } },
       awake: { minutes: 60, keep_display: false },
       color_picker: { history_enabled: false, history: [] },
-      utilities: { "command-palette": !!options.tools, "batch-rename": !!options.tools, "image-resizer": !!options.tools, "text-transformations": !!options.tools, awake: !!options.tools, "color-picker": !!options.tools, "quick-preview": !!options.tools && !!options.preview },
+      utilities: { "command-palette": !!options.tools, "batch-rename": !!options.tools, "image-resizer": !!options.tools, "text-transformations": !!options.tools, awake: !!options.tools, "color-picker": !!options.tools, "quick-preview": !!options.tools && !!options.preview, "text-extractor": !!options.tools && !!options.ocr && session === "mac-os" },
     },
     storage: options.readOnly ? "read-only-future-version" : "default",
     settings_writable: !options.readOnly,
@@ -83,7 +90,11 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
         state: session !== "mac-os" ? (options.portal && options.tools ? "pending" : "unsupported") : options.tools ? "active" : "inactive" },
       { action: "color-picker", chord: null, state: session === "mac-os" ? "inactive" : "unsupported" },
     ],
-    utilities: options.preview ? [...utilities, { id: "quick-preview", name: "Quick Preview", description: "Preview a selected image or plain-text file.", required: ["selected-files"], optional: [], implementation_stage: 4 }] : utilities,
+    utilities: [
+      ...utilities,
+      ...(options.preview ? [{ id: "quick-preview", name: "Quick Preview", description: "Preview a selected image or plain-text file.", required: ["selected-files"], optional: [], implementation_stage: 4 } as const satisfies Utility] : []),
+      ...(options.ocr ? [{ id: "text-extractor", name: "Text Extractor", description: "Recognize editable text in a selected image or screen region.", required: ["offline-ocr"], optional: ["selected-files", "clipboard"], implementation_stage: 4 } as const satisfies Utility] : []),
+    ],
     capabilities,
   };
 }
@@ -102,9 +113,18 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
     "batch-rename": { count: options.tools ? sampleNames.length : 0, skipped: 0, names: [] },
     "image-resizer": { count: options.tools ? 2 : 0, skipped: 0, names: options.tools ? sampleNames.slice(0, 2) : [] },
     "quick-preview": { count: 0, skipped: 0, names: [] },
+    "text-extractor": { count: 0, skipped: 0, names: [] },
   };
   let preview: QuickPreview | null = null;
   let activeTarget: FileTarget | null = null;
+  let ocr: OcrSnapshot = { selected: null, status: null };
+  if (options.ocr) Object.assign(window, {
+    __fixtureOcr: (value: OcrSnapshot) => {
+      if (activeTarget !== "text-extractor") return;
+      ocr = value;
+      (window as unknown as { __lduFiles?: { changed: () => void } }).__lduFiles?.changed();
+    },
+  });
   if (options.preview) Object.assign(window, {
     __fixturePreview: (value: QuickPreview) => {
       if (activeTarget !== "quick-preview") return;
@@ -129,11 +149,12 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
     },
     setDropTarget: (target) => {
       if (activeTarget === "quick-preview" && target !== activeTarget) preview = null;
+      if (activeTarget === "text-extractor" && target !== activeTarget) ocr = { selected: null, status: null };
       activeTarget = target;
       return Promise.resolve();
     },
     fileSelection: (target) => Promise.resolve(structuredClone(selections[target])),
-    clearSelection: (target) => { if (target === "quick-preview") preview = null; selections[target] = { count: 0, skipped: 0, names: [] }; return Promise.resolve(); },
+    clearSelection: (target) => { if (target === "text-extractor") ocr = { selected: null, status: null }; if (target === "quick-preview") preview = null; selections[target] = { count: 0, skipped: 0, names: [] }; return Promise.resolve(); },
     chooseFiles: () => Promise.resolve(),
     renamePreview: (o) => {
       if (o.regex && o.search === "(") return Promise.reject({ rename: "invalid-pattern" });
@@ -161,6 +182,14 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
     resizeStatus: () => Promise.resolve(progress && structuredClone(progress)),
     resizeCancel: () => Promise.resolve(),
     previewStatus: () => Promise.resolve(preview),
+    ocrCapabilities: () => Promise.resolve({ languages: ["english", "italian", "arabic"], region: true, clipboard: true }),
+    ocrStatus: () => Promise.resolve(ocr),
+    ocrStart: (source) => {
+      ocr = { ...ocr, status: source === "region" ? { kind: "failed", error: "permission-denied" } : { kind: "running" } };
+      return Promise.resolve();
+    },
+    ocrCancel: () => { ocr = { ...ocr, status: null }; return Promise.resolve(); },
+    ocrCopy: (text) => { Object.assign(window, { __fixtureOcrClipboard: text }); return Promise.resolve(); },
     previewPixels: () => Promise.resolve(Uint8Array.of(128, 64, 32, 255).buffer),
     setShortcut: (action, setting) => {
       if (setting.mode === "custom" && setting.chord.modifiers.length === 1 && setting.chord.modifiers[0] === "Meta" && setting.chord.key === "Space") {

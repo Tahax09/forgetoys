@@ -61,6 +61,10 @@ Stage 3.1 evidence was accepted at `976e4f4`. The owner accepted routine B7.1 st
 
 The local feature branch implements passive JPEG, PNG and plain-text previews of one explicitly selected file. Preview is off by default. Linux production stays blocked by RUSTSEC-2024-0429. Qualification requires native file panel and drop coverage, Linux desktop runtime, Intel Mac, native assistive technology and end-to-end performance measurements. PDF, media and other formats require their own review. [Utility record](utilities/QUICK_PREVIEW.md) · [Stage 4.1 evidence](testing/PLATFORM_MATRIX.md#stage-41-quick-preview)
 
+## Stage 4.2 · Text Extractor
+
+Stage 4.1 was accepted at `7b59fd1`. Text Extractor provides local selected-image OCR for English and Italian on macOS. One-shot screen regions use ScreenCaptureKit when permission is present. Granted capture, Linux OCR, Arabic recognition, native Intel runtime and assistive technology remain qualification items. The security, release and trademark gates remain open. [Utility record](utilities/TEXT_EXTRACTOR.md) · [Platform evidence](testing/PLATFORM_MATRIX.md#stage-42-text-extractor)
+
 ## Packaging and distribution strategy
 
 - macOS uses per-arch build jobs, then a verified universal app if both supported slices and native shims align. Pin the minimum OS and stable ID, Developer ID sign with hardened runtime and minimal entitlements, notarize, staple, and verify on clean Apple Silicon and Intel systems. Use an offline-installable DMG and include per-user data removal instructions.

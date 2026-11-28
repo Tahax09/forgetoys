@@ -27,14 +27,20 @@ pub enum DropTarget {
     BatchRename,
     ImageResizer,
     QuickPreview,
+    TextExtractor,
 }
 
 impl DropTarget {
+    pub fn scoped_selection(self) -> bool {
+        matches!(self, Self::QuickPreview | Self::TextExtractor)
+    }
+
     pub fn utility(self) -> UtilityId {
         match self {
             Self::BatchRename => UtilityId::BatchRename,
             Self::ImageResizer => UtilityId::ImageResizer,
             Self::QuickPreview => UtilityId::QuickPreview,
+            Self::TextExtractor => UtilityId::TextExtractor,
         }
     }
 }
@@ -42,9 +48,10 @@ impl DropTarget {
 #[derive(Default)]
 pub struct Work {
     pub drop_target: Option<DropTarget>,
-    preview_epoch: u64,
+    selection_epoch: u64,
     rename_selection: Selection,
     pub preview: crate::preview_work::PreviewWork,
+    pub ocr: crate::ocr_work::Work,
     rename_plan: Option<(u64, Plan)>,
     rename_cancel: Arc<AtomicBool>,
     resize_selection: Vec<PathBuf>,
@@ -105,18 +112,19 @@ impl Work {
     }
 
     pub fn set_drop_target(&mut self, target: Option<DropTarget>) {
-        if self.drop_target != target
-            && (self.drop_target == Some(DropTarget::QuickPreview)
-                || target == Some(DropTarget::QuickPreview))
-        {
-            self.preview_epoch += 1;
-            self.preview.clear();
+        if self.drop_target != target {
+            for scoped in [DropTarget::QuickPreview, DropTarget::TextExtractor] {
+                if self.drop_target == Some(scoped) || target == Some(scoped) {
+                    self.selection_epoch += 1;
+                    self.clear(scoped);
+                }
+            }
         }
         self.drop_target = target;
     }
 
-    pub fn preview_epoch(&self) -> u64 {
-        self.preview_epoch
+    pub fn selection_epoch(&self) -> u64 {
+        self.selection_epoch
     }
 
     /// Accepts user-chosen paths for the given utility. Returns the new summary.
@@ -146,6 +154,10 @@ impl Work {
                 self.preview.select(paths);
                 Ok(self.quick_preview_summary())
             }
+            DropTarget::TextExtractor => {
+                self.ocr.select(paths);
+                Ok(self.ocr_summary())
+            }
         }
     }
 
@@ -157,6 +169,16 @@ impl Work {
             }
             DropTarget::ImageResizer => self.resize_selection.clear(),
             DropTarget::QuickPreview => self.preview.clear(),
+            DropTarget::TextExtractor => self.ocr.clear(),
+        }
+    }
+
+    pub fn ocr_summary(&self) -> SelectionSummary {
+        let names: Vec<_> = self.ocr.selection().into_iter().collect();
+        SelectionSummary {
+            count: names.len(),
+            skipped: 0,
+            names,
         }
     }
 
@@ -311,6 +333,7 @@ impl Work {
                 self.clear(target);
             }
             DropTarget::QuickPreview => self.preview.clear(),
+            DropTarget::TextExtractor => self.ocr.clear(),
         }
         if self.drop_target == Some(target) {
             self.set_drop_target(None);
@@ -321,6 +344,7 @@ impl Work {
         self.stop(DropTarget::BatchRename);
         self.stop(DropTarget::ImageResizer);
         self.stop(DropTarget::QuickPreview);
+        self.stop(DropTarget::TextExtractor);
     }
 }
 

@@ -290,3 +290,19 @@ Local development was authorized from `a83ff68` on `feat/stage4-quick-preview`. 
 | Performance | Representative 800 × 400 PNG file read, decode and resize p95 was 2.7 ms over 30 core release samples. [Budgets and pending end-to-end checks](../PERFORMANCE_BUDGETS.md#quick-preview). |
 
 Core tests cover malformed and mismatched inputs, invalid encodings, oversized files and dimensions, directory and leaf symlinks, traversal, and cancellation. Host tests verify strict IPC and replacement/clear behavior. Native assistive technology, installed packaging, interactive file choice, all previously recorded platform gates and trademark clearance remain open. Local assets and logs are retained under the ignored `artifacts/stage4.1/` directory.
+
+## Stage 4.2 Text Extractor
+
+Local feature branch `feat/stage4-text-extractor` starts from accepted Stage 4.1 commit `7b59fd1`. B7.1 routine stabilization is complete. Security, Intel reliability, protected merge and release qualification remain open.
+
+| Evidence | Result on the Stage 4.2 tree |
+| --- | --- |
+| Native macOS ARM64 · Apple M3 Pro, macOS 27.2.1 | Formatting, Clippy, 78 core tests and 22 desktop tests passed. The native WKWebView smoke recognized a simulated PNG drop through real Vision, wrote edited Unicode to the pasteboard and verified disable cleanup and strict IPC. Quick Preview still rendered its PNG through the native WebView. Settings v4 migration and recovery tests passed. An existing optional core benchmark stayed ignored. |
+| Native OCR fixtures | English had 0/68 errors. Italian had 3/65 raw errors and 1/65 after apostrophe and NFC normalization. Arabic accurate mode did not complete and fast mode lacks Arabic. The app advertises English and Italian from its allowlist and runtime capability query. |
+| macOS region selection | The native harness tested denied permission, inward coordinate rounding, reverse drag and invalid sizes. Granted capture, real region interaction, secondary/display changes, native accessibility and the interactive file panel remain untested. |
+| Translated x86-64 | The Swift bridge ran English and Italian fixtures under the existing Rosetta installation with the same recognition results. This covers the bridge and cancellation entry points. It leaves the full translated app and native Intel hardware pending. |
+| Linux ARM64 and x86-64 | Official Rust 1.100.0 `cargo check --workspace --all-targets --all-features --locked` passed for both targets, including the unchanged Quick Preview runtime path, shared decoder and settings migration tests at compile time. Stub pkg-config supplied desktop library versions. This is compile-only evidence. Linux OCR is unavailable in this build, and Stage 4.2 WebKitGTK, Xvfb and desktop runtime execution were untested. |
+| Browser and accessibility | Seven frontend unit tests and 222 Playwright checks cover the original regression suite, Quick Preview and Text Extractor. The OCR fixture tests cover the capability gap on Linux and focus, editable RTL, copying, permission denial and cancellation on both Playwright engines. The existing screenshot files and comparator settings are preserved. |
+| Security and inventory | No lockfile changes or new model downloads. The usual required GLib, proc-macro-error and Chrono findings remain visible. License, bans, source, dependency boundary and secret checks passed. Source SPDX 2.3 inventory regenerated with 454 entries. RUSTSEC-2024-0429 continues to block Linux production. |
+
+See the [utility record](../utilities/TEXT_EXTRACTOR.md) for limitations and the [performance budget](../PERFORMANCE_BUDGETS.md#text-extractor) for timing and memory. Local logs, fixture results and source inventory are retained under `artifacts/stage4.2/`. Intel reliability, Linux production, native VoiceOver and Orca, interactive capture, platform packaging, trademark and release gates remain open.

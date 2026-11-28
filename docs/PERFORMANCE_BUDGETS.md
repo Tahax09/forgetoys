@@ -104,3 +104,16 @@ For a representative local 800 × 400 PNG, target p95 ≤ 150 ms for read, decod
 Preview admits one decoder worker and one pending selection. The input, decoder allocation request and raster payload have explicit bounds. Clear, page exit, disable and window close release the visible result without waiting for a read already in a system call. Idle previews require zero workers and no polling. [Utility limits](utilities/QUICK_PREVIEW.md#contract-and-limits)
 
 Native macOS ARM64 release core measurement on Apple M3 Pro, macOS 27.2.1. Across 30 test processes, the representative read, decode and resize took 2.4–2.7 ms, with a 2.7 ms p95. Peak RSS of the entire core test process was 9.8 MiB. The end-to-end, oversized-image peak memory and other-platform budgets remain to be measured.
+
+## Text Extractor
+
+Native Apple M3 Pro, macOS 27.2.1, optimized standalone bridge using the same CPU Vision fast path as the app. One cold pass and 29 warm passes per 1,440 × 360 grayscale fixture. Times include Vision setup, raster bridging and the UTF-8 response. Peak RSS is for the whole verifier process.
+
+| Language | Cold | Warm p95 | Peak verifier RSS |
+| --- | ---: | ---: | ---: |
+| English | 293.3 ms | 55.4 ms | 55.3 MiB |
+| Italian | 168.6 ms | 31.0 ms | 51.5 MiB |
+
+Set the initial reference target to cold ≤ 600 ms, warm p95 ≤ 150 ms and peak verifier RSS ≤ 80 MiB on that fixture. Track larger rasters, actual file-to-editor latency, native Intel, translated and Linux budgets independently. The measured CPU Vision path and the reference sizes do not bound opaque framework memory. The application enforces input byte, pixel and output caps, one worker, a 30-second region-selection deadline and an 8-second recognition deadline.
+
+The verifier's padded 3,200 × 2,500 English fixture reaches the pixel cap. It returned the same text in 115.8 ms on the first pass and 32.0 ms on the second. Peak verifier RSS was 98.1 MiB. Use a provisional 130 MiB peak verifier budget for that exact padded fixture. Varied maximum-size inputs and full-app peak memory remain separate qualification checks.
