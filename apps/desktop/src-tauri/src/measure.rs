@@ -34,6 +34,11 @@ pub fn enabled() -> bool {
     paths().is_some()
 }
 
+/// Keep dashboard creation and reopen events out of a disposable host-only idle sample.
+pub fn idle_host_only() -> bool {
+    enabled() && std::env::var_os("FORGETOYS_MEASURE_IDLE_HOST_ONLY").is_some()
+}
+
 pub fn ready() {
     if enabled() {
         println!("forgetoys ready {}", PHASE.load(Ordering::Acquire));

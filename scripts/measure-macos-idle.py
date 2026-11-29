@@ -43,12 +43,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--seconds", type=int, default=300)
+    parser.add_argument("--host-only", action="store_true", help="keep the dashboard closed throughout the sample")
     utility_mode = parser.add_mutually_exclusive_group()
     utility_mode.add_argument("--stage3", action="store_true", help="enable Command Palette, Awake and Color Picker; open the palette once")
     utility_mode.add_argument("--ocr", action="store_true", help="enable Text Extractor and leave it unused")
     utility_mode.add_argument("--locksmith", action="store_true", help="enable File Locksmith and leave it unused")
     parser.add_argument("--release", type=int, default=600, help="seconds before the hidden palette is released (measurement builds)")
     options = parser.parse_args()
+    if options.host_only and options.stage3:
+        parser.error("--host-only cannot be combined with the visible palette test")
     with tempfile.TemporaryDirectory(prefix="ldu-idle-") as scratch:
         config = Path(scratch) / "config"
         config.mkdir(mode=0o700)
@@ -66,6 +69,8 @@ def main():
         path.write_text(json.dumps(settings))
         path.chmod(0o600)
         env = {**os.environ, "FORGETOYS_MEASURE_DIR": scratch, "FORGETOYS_MEASURE_IDLE": str(options.seconds + 40)}
+        if options.host_only:
+            env["FORGETOYS_MEASURE_IDLE_HOST_ONLY"] = "1"
         if options.stage3:
             env["FORGETOYS_MEASURE_IDLE_PALETTE"] = "1"
             env["FORGETOYS_MEASURE_PALETTE_RELEASE"] = str(options.release)
@@ -91,10 +96,12 @@ def main():
             "stage3_enabled": options.stage3,
             "ocr_enabled": options.ocr,
             "locksmith_enabled": options.locksmith,
+            "host_only": options.host_only,
             "palette_opened_once": palette,
             "window_s": round(end - start, 1),
             "cpu_pct_one_core": round(100 * cpu / (end - start), 3),
             "cpu_pct_by_process": {end_rows[p][2]: round(100 * max(0.0, end_rows[p][1] - start_rows[p][1]) / (end - start), 3) for p in common},
+            "host_footprint_mb": footprint([proc.pid]),
             "footprint_mb": footprint(sorted(end_rows)),
             "processes": sorted({r[2] for r in end_rows.values()}),
             "inet_sockets": len([l for l in subprocess.run(["lsof", "-nP", "-a", "-i", "-p", str(proc.pid)], capture_output=True, text=True).stdout.splitlines()[1:]]),

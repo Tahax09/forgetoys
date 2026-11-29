@@ -392,6 +392,10 @@ pub fn native_theme(appearance: Appearance) -> Option<Theme> {
 }
 
 fn dashboard(app: &AppHandle) -> tauri::Result<()> {
+    #[cfg(feature = "measurement")]
+    if measure::idle_host_only() {
+        return Ok(());
+    }
     if let Some(window) = app.get_webview_window(DASHBOARD) {
         window.show()?;
         return window.set_focus();
