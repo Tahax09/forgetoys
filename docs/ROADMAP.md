@@ -73,6 +73,24 @@ Stage 4.2 was conditionally approved at `2daa205`. File Locksmith adds read-only
 
 Stage 4.3 was conditionally approved at `c7c73dc`. Screen Ruler adds four manual measurement modes through a single-display macOS AppKit overlay. Edge detection, Linux desktop adapters, mixed-display hardware and native assistive-technology qualification remain pending. [Utility record](utilities/SCREEN_RULER.md) · [Platform evidence](testing/PLATFORM_MATRIX.md#stage-44-screen-ruler)
 
+## Product evolution during implementation
+
+Use the pinned PowerToys reference as the functional benchmark. Evaluate feature additions, consolidation, redesign and removals against usefulness, usability, platform feasibility, security, performance and maintenance cost. Prioritize completing existing utilities before expanding scope. Add capabilities beyond the reference where evidence justifies them, reuse shared engines for overlapping workflows, and document any proposal to remove redundant, unsafe or irrelevant capabilities. Prefer lightweight, local-first implementations using native APIs and existing maintained engines.
+
+Preserve settings and user data during migrations. Record additions, removals, native alternatives and their rationale in the feature parity matrix and [decision log](DECISIONS.md). Explicitly account for any proposed removal of core functionality or reduction in previously promised platform support. The owner authorizes routine optimization. Permanent feature exclusions and significant architectural, licensing, privacy, security or destructive changes require owner approval.
+
+## Stage 6.1 · Feature Parity and Completion
+
+Finish all planned utilities before starting this stage. Continue the active stage in the approved roadmap order and carry earlier utilities' parity gaps into Stage 6.1. Functional and interaction parity with the pinned Microsoft PowerToys reference is required wherever each target OS supports it. A working core workflow is one part of completion.
+
+1. For every utility, inspect the pinned upstream source and tests and compare functionality, settings, overlays, dialogs, shortcuts, workflows and interaction behavior against ForgeToys. Include normal use, cancellation, error handling and accessibility.
+2. Create a feature-level parity matrix. Record the pinned upstream reference, ForgeToys behavior, implementation status, verification status and evidence by target OS, architecture and Linux session, any platform restriction, and the disposition or owner decision. Keep implementation and verification distinct. Record ForgeToys additions as well.
+3. Implement all feasible gaps and verify them on supported targets. Explicitly cover floating Color Picker capture and editor windows and color history, and Screen Ruler shape and angle measurement. Assess and verify existing behavior before changing it.
+4. Document genuine platform restrictions with supporting evidence and deliver native alternatives where feasible. Record any residual gap in the matrix. Obtain explicit owner approval for every permanent feature exclusion, including exclusions proposed through product optimization.
+5. Base completion claims on the matrix and its evidence. Preserve ForgeToys branding, native macOS Liquid Glass, Linux Fluent 2, the shared Rust architecture, security requirements and performance budgets. Use public native APIs and maintained libraries where practical. Windows executables, Wine and permission bypasses remain outside scope.
+
+After Stage 6.1, complete cross-platform qualification and the existing security, performance, accessibility, protected-main and distribution gates before release. Existing gates continue to apply during development.
+
 ## Packaging and distribution strategy
 
 - macOS uses per-arch build jobs, then a verified universal app if both supported slices and native shims align. Pin the minimum OS and stable ID, Developer ID sign with hardened runtime and minimal entitlements, notarize, staple, and verify on clean Apple Silicon and Intel systems. Use an offline-installable DMG and include per-user data removal instructions.
