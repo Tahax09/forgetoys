@@ -13,7 +13,7 @@ import time
 
 def report_host_events(log, started):
     for line in log:
-        if line.startswith(("forgetoys ready ", "forgetoys shell ", "ldu qa dropped ")):
+        if line.startswith(("forgetoys ready ", "forgetoys shell ", "ldu qa dropped ", "ldu ruler ")):
             print(f"Smoke +{time.monotonic() - started:.2f}s {line.rstrip()}", flush=True)
 
 
@@ -123,12 +123,12 @@ def main():
                         time.sleep(0.15)
                         continue
                     version = settings["version"]
-                    if version in (0, 5) and version != last_version:
+                    if version in (0, 6) and version != last_version:
                         print(f"Smoke +{time.monotonic() - started:.2f}s observed settings v{version}", flush=True)
                         last_version = version
                     # Identity import copies the v0 fixture before the store rewrites it.
                     if version != 0 and settings["appearance"] == "light":
-                        assert version == 5
+                        assert version == 6
                         assert legacy_settings.read_bytes() == original_settings
                         archives = list((root / "config").glob("settings-v0-*.json"))
                         assert len(archives) == 1 and archives[0].read_bytes() == original_settings, archives
@@ -145,7 +145,7 @@ def main():
                         assert not settings["menu_bar"]
                         events = (root / "state/events.jsonl").read_text()
                         # Unknown utility, extra field, extra text field and smuggled paths (the ACL stops palette commands earlier).
-                        assert events.count("rejected-ipc") == (6 if mac else 5), events.count("rejected-ipc")
+                        assert events.count("rejected-ipc") == (7 if mac else 6), events.count("rejected-ipc")
                         assert sorted(p.name for p in rename_dir.iterdir()) == ["Image One.txt", "Image Two.txt"], list(rename_dir.iterdir())
                         assert (rename_dir / "Image One.txt").read_text() == "photo one.txt"
                         assert sorted(p.name for p in resize_dir.iterdir()) == ["pixel (Thumb).png", "pixel.png"], list(resize_dir.iterdir())
@@ -161,7 +161,7 @@ def main():
                         if mac:
                             assert "ForgeToys Awake" not in assertions(), "assertion released on quit"
                         print(f"Smoke completed in {time.monotonic() - started:.1f} s.")
-                        print("Native WebView passed focus, native IPC, Stage 2 and 3 commands (real hot key registration, IOPM assertion held and released on quit, explicit copy), Quick Preview raster and disable cleanup, Text Extractor on macOS, File Locksmith, shortcut dialog, theme, CSP and persisted settings checks.")
+                        print("Native WebView passed focus, native IPC, Stage 2 and 3 commands (real hot key registration, IOPM assertion held and released on quit, explicit copy), Quick Preview raster and disable cleanup, Text Extractor on macOS, File Locksmith, Screen Ruler on macOS, shortcut dialog, theme, CSP and persisted settings checks.")
                         return
                     time.sleep(0.15)
                 elapsed = time.monotonic() - started

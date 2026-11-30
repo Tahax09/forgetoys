@@ -13,7 +13,7 @@ use forgetoys_core::{
     palette::Hit,
     registry::UtilityId,
     rename::{self, PendingJournal, Report},
-    resize,
+    resize, ruler,
     settings::Appearance,
     shortcut::{Action, ShortcutError},
     text::{self, Transform},
@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::{
     ipc::{InvokeBody, Request},
-    State, Url, WebviewWindow,
+    Manager, State, Url, WebviewWindow,
 };
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -48,6 +48,7 @@ pub enum CommandError {
     Calc(CalcError),
     Ocr(ocr::Error),
     Locksmith(locksmith::Error),
+    Ruler(ruler::Error),
 }
 
 pub fn trusted_url(url: &Url) -> bool {
@@ -236,6 +237,7 @@ pub fn set_utility_enabled(
                         state.palette.clear();
                     }
                     UtilityId::Awake => state.awake.release(),
+                    UtilityId::ScreenRuler => state.ruler.leave(&app),
                     _ => {}
                 }
             }
@@ -372,6 +374,9 @@ pub fn shell_route(
             #[cfg(feature = "measurement")]
             if crate::measure::enabled() {
                 println!("forgetoys shell route {route}");
+            }
+            if *route != "screen-ruler" {
+                state.ruler.leave(target.app_handle());
             }
             if !crate::shell_select(&target, route) {
                 return Err(CommandError::Unsupported);
@@ -875,10 +880,143 @@ pub fn locksmith_cancel(
     })
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RulerScope {
+    active: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RulerStart {
+    mode: ruler::Mode,
+}
+
+fn activate_ruler(state: &mut AppState) -> Result<(), CommandError> {
+    if !state.ruler.scoped {
+        return Err(CommandError::Unavailable);
+    }
+    activate(state, UtilityId::ScreenRuler)
+}
+
+#[tauri::command]
+pub fn ruler_scope(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call(
+        &window,
+        &state,
+        request.body(),
+        |state, input: RulerScope| {
+            #[cfg(feature = "measurement")]
+            if crate::measure::enabled() {
+                println!("ldu ruler scope {}", input.active);
+            }
+            if input.active {
+                activate(state, UtilityId::ScreenRuler)?;
+                state.ruler.scoped = true;
+            } else {
+                state.ruler.leave(&app);
+            }
+            Ok(())
+        },
+    )
+}
+
+#[tauri::command]
+pub fn ruler_start(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call(
+        &window,
+        &state,
+        request.body(),
+        |state, input: RulerStart| {
+            activate_ruler(state)?;
+            #[cfg(feature = "measurement")]
+            if crate::measure::enabled() {
+                println!("ldu ruler start");
+            }
+            state
+                .ruler
+                .start(&app, input.mode)
+                .map_err(CommandError::Ruler)
+        },
+    )
+}
+
+#[tauri::command]
+pub fn ruler_status(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<Option<crate::ruler_work::Status>, CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate_ruler(state)?;
+        Ok(state.ruler.status(&app))
+    })
+}
+
+#[tauri::command]
+pub fn ruler_cancel(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate_ruler(state)?;
+        state.ruler.cancel(&app);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn ruler_copy(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call(&window, &state, request.body(), |state, _: Empty| {
+        activate_ruler(state)?;
+        if !state.capability(forgetoys_core::registry::Capability::Clipboard) {
+            return Err(CommandError::Unsupported);
+        }
+        let text = state.ruler.copied_text().ok_or(CommandError::Unavailable)?;
+        if !crate::native::copy_text(&text) {
+            return Err(CommandError::Unsupported);
+        }
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod work_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn ruler_only_accepts_closed_modes_and_host_owned_geometry() {
+        assert!(input::<RulerStart>(&InvokeBody::Json(json!({"mode": "point-to-point"}))).is_ok());
+        for value in [
+            json!({"mode": "edge"}),
+            json!({"mode": "horizontal", "x": 5, "y": 10}),
+            json!({"mode": "vertical", "display": 1}),
+        ] {
+            assert!(input::<RulerStart>(&InvokeBody::Json(value)).is_err());
+        }
+        assert!(
+            input::<RulerScope>(&InvokeBody::Json(json!({"active": true, "display": 1}))).is_err()
+        );
+        assert!(input::<Empty>(&InvokeBody::Json(json!({"text": "fake result"}))).is_err());
+    }
 
     #[test]
     fn locksmith_never_accepts_process_ids_or_file_paths_as_commands() {

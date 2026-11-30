@@ -11,7 +11,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const VERSION: u32 = 5;
+const VERSION: u32 = 6;
 const LIMIT: u64 = 16 * 1024;
 static NONCE: AtomicU64 = AtomicU64::new(0);
 
@@ -185,6 +185,7 @@ fn decode(bytes: &[u8]) -> Decoded {
                     2 => Decoded::Migrated(settings, "v2"),
                     3 => Decoded::Migrated(settings, "v3"),
                     4 => Decoded::Migrated(settings, "v4"),
+                    5 => Decoded::Migrated(settings, "v5"),
                     _ => Decoded::Current(settings),
                 }
             }
@@ -621,6 +622,32 @@ mod tests {
                 .file_name()
                 .to_string_lossy()
                 .starts_with("settings-v4")
+                && fs::read(entry.path()).is_ok_and(|archive| archive == bytes)
+        }));
+    }
+
+    #[test]
+    fn migrates_v5_preserving_locksmith_and_disabling_screen_ruler() {
+        let dir = Fixture::new();
+        let store = Store::open(dir.0.clone()).unwrap();
+        let mut prior = Settings {
+            version: 5,
+            ..Settings::default()
+        };
+        prior.utilities.remove(&UtilityId::ScreenRuler);
+        prior.utilities.insert(UtilityId::FileLocksmith, true);
+        let bytes = serde_json::to_vec(&prior).unwrap();
+        fs::write(dir.0.join("settings.json"), &bytes).unwrap();
+        let loaded = store.load();
+        assert_eq!(loaded.status, LoadStatus::Migrated);
+        assert_eq!(loaded.settings.version, VERSION);
+        assert!(loaded.settings.utilities[&UtilityId::FileLocksmith]);
+        assert!(!loaded.settings.utilities[&UtilityId::ScreenRuler]);
+        assert!(fs::read_dir(&dir.0).unwrap().flatten().any(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("settings-v5")
                 && fs::read(entry.path()).is_ok_and(|archive| archive == bytes)
         }));
     }

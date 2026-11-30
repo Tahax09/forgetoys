@@ -17,7 +17,8 @@ Independent, local-first desktop utility suite for macOS and Linux (ARM64 and x8
 - B7.1: routine stabilization accepted. The [Intel WKWebView reliability blocker](docs/testing/PLATFORM_MATRIX.md#intel-wkwebview-reliability-blocker), advisory, merge and release gates remain open.
 - Stage 4.1: Quick Preview implemented on `feat/stage4-quick-preview` from `a83ff68`. Bounded JPEG, PNG and plain-text previews verified on native macOS ARM64. See the [utility contract](docs/utilities/QUICK_PREVIEW.md) and [platform evidence](docs/testing/PLATFORM_MATRIX.md#stage-41-quick-preview) for the remaining qualification gates. Accepted at `7b59fd1`.
 - Stage 4.2: Text Extractor adds opt-in, offline macOS image OCR for English and Italian. Conditionally approved at `2daa205`. See the [utility contract](docs/utilities/TEXT_EXTRACTOR.md) and [platform evidence](docs/testing/PLATFORM_MATRIX.md#stage-42-text-extractor) for limitations and pending gates.
-- Stage 4.3: File Locksmith adds read-only inspection of observable same-user references to selected files and bounded directory trees. See the [utility contract](docs/utilities/FILE_LOCKSMITH.md) and [platform evidence](docs/testing/PLATFORM_MATRIX.md#stage-43-file-locksmith).
+- Stage 4.3: File Locksmith adds read-only inspection of observable same-user references to selected files and bounded directory trees. Conditionally approved at `c7c73dc`. See the [utility contract](docs/utilities/FILE_LOCKSMITH.md) and [platform evidence](docs/testing/PLATFORM_MATRIX.md#stage-43-file-locksmith).
+- Stage 4.4: Screen Ruler adds capture-free manual measurements on macOS with explicit logical and backing-pixel units. See the [utility contract](docs/utilities/SCREEN_RULER.md) and [platform evidence](docs/testing/PLATFORM_MATRIX.md#stage-44-screen-ruler).
 
 ## Architecture
 

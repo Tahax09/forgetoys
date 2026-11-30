@@ -15,6 +15,7 @@ mod platform;
 #[cfg(target_os = "linux")]
 mod portal;
 mod preview_work;
+mod ruler_work;
 mod storage;
 mod work;
 
@@ -48,6 +49,7 @@ struct AppState {
     menu_bar_active: bool,
     paths: Option<Paths>,
     work: work::Work,
+    ruler: ruler_work::Work,
     hotkeys: hotkeys::Hotkeys,
     palette: palette::Palette,
     awake: awake_service::AwakeService,
@@ -64,7 +66,7 @@ pub struct RouteRequest {
 }
 
 /// Every registered utility runs on demand: no background instance, work only on request.
-fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 9] {
+fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 10] {
     [
         (
             UtilityId::BatchRename,
@@ -78,6 +80,7 @@ fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 9] {
         (UtilityId::QuickPreview, on_demand),
         (UtilityId::TextExtractor, on_demand),
         (UtilityId::FileLocksmith, on_demand),
+        (UtilityId::ScreenRuler, on_demand),
     ]
 }
 
@@ -195,6 +198,19 @@ impl AppState {
             state: CapabilityState::Available,
             detail: "Read-only inspection of observable same-user processes.",
         });
+        capabilities.push(CapabilityStatus {
+            capability: Capability::ScreenGeometry,
+            state: if session == Session::MacOs {
+                CapabilityState::Available
+            } else {
+                CapabilityState::Unsupported
+            },
+            detail: if session == Session::MacOs {
+                "Single-display AppKit geometry. No Screen Recording permission needed."
+            } else {
+                "Screen Ruler is unavailable on this desktop session."
+            },
+        });
         let mut runtime = Runtime::with_factories(factories());
         for status in &capabilities {
             runtime.set_capability(status.capability, status.state);
@@ -213,6 +229,7 @@ impl AppState {
             menu_bar_active: false,
             paths,
             work: work::Work::default(),
+            ruler: ruler_work::Work::default(),
             hotkeys: hotkeys::Hotkeys::new(
                 #[cfg(target_os = "linux")]
                 (session == Session::Wayland && portals.global_shortcuts),
@@ -429,6 +446,7 @@ fn dashboard(app: &AppHandle) -> tauri::Result<()> {
                 state.work.stop(work::DropTarget::QuickPreview);
                 state.work.stop(work::DropTarget::TextExtractor);
                 state.work.stop(work::DropTarget::FileLocksmith);
+                state.ruler.leave(&drop_app);
             }
         }
         _ => {}
@@ -577,7 +595,7 @@ pub fn shell_select(window: &tauri::WebviewWindow, route: &'static str) -> bool 
     false
 }
 
-pub const SHELL_ROUTES: [&str; 13] = [
+pub const SHELL_ROUTES: [&str; 14] = [
     "dashboard",
     "general",
     "awake",
@@ -589,6 +607,7 @@ pub const SHELL_ROUTES: [&str; 13] = [
     "quick-preview",
     "text-extractor",
     "file-locksmith",
+    "screen-ruler",
     "diagnostics",
     "search",
 ];
@@ -664,6 +683,11 @@ fn main() {
             ipc::locksmith_start,
             ipc::locksmith_status,
             ipc::locksmith_cancel,
+            ipc::ruler_scope,
+            ipc::ruler_start,
+            ipc::ruler_status,
+            ipc::ruler_cancel,
+            ipc::ruler_copy,
             ipc::set_shortcut,
             ipc::palette_open,
             ipc::take_route,
@@ -754,6 +778,7 @@ fn main() {
             let Ok(mut state) = state.lock() else {
                 return;
             };
+            state.ruler.leave(app);
             state.work.shutdown();
             state.awake.release();
             state.hotkeys.shutdown();

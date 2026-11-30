@@ -65,3 +65,5 @@ Quick Preview independently implements passive single-file preview behavior refe
 Text Extractor draws on the pinned PowerToys PowerOCR test cases for independent test design. It uses the existing `image` codecs and the macOS Vision, Core ML and ScreenCaptureKit frameworks. The synthetic raster fixtures use system fonts without redistributing font files. Tesseract and its models are evaluation candidates only. [Text Extractor record](docs/utilities/TEXT_EXTRACTOR.md)
 
 File Locksmith independently implements selected-file inspection informed by the pinned PowerToys File Locksmith behavior (MIT). It uses the existing locked `libc`, macOS libproc and Linux procfs. Developer tests may compare against the system's `lsof`. [File Locksmith record](docs/utilities/FILE_LOCKSMITH.md)
+
+Screen Ruler implements manual geometry independently using the pinned PowerToys MeasureTool cases (MIT) for test design and the macOS AppKit window and display APIs. It adds no packaged dependency or image model. [Screen Ruler record](docs/utilities/SCREEN_RULER.md)

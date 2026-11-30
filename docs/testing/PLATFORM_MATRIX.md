@@ -322,3 +322,19 @@ Local `feat/stage4-file-locksmith` starts from conditionally approved Stage 4.2 
 | Security | The GLib, proc-macro-error and Chrono findings remain visible. Licenses, bans, sources, dependency boundaries and secret checks passed. The unchanged lockfiles yielded a regenerated SPDX 2.3 inventory with 454 entries. RUSTSEC-2024-0429 continues to block Linux production. |
 
 Native Intel hardware, translated Stage 4.3 execution, interactive file panels and physical drops, VoiceOver, Orca, packaging, trademark and release qualification remain open. See the [utility limits](../utilities/FILE_LOCKSMITH.md) and [performance evidence](../PERFORMANCE_BUDGETS.md#file-locksmith). Logs and the source inventory are retained in `artifacts/stage4.3/`.
+
+## Stage 4.4 Screen Ruler
+
+Local `feat/stage4-screen-ruler` starts at conditionally approved Stage 4.3 commit `c7c73dc`. B7.1 routine stabilization stays accepted. Intel reliability, security, protected merge and release qualification remain open.
+
+| Evidence | Stage 4.4 coverage |
+| --- | --- |
+| Portable geometry and host tests | Formatting and Clippy passed. The locked workspace passed 85 core and 26 desktop tests. Tests cover known horizontal, vertical, width × height and Pythagorean fixtures, reverse drag, negative origins, 2× and fractional backing scales, anisotropic calibration, rotated visual axes, off-display endpoints, invalid/oversized frames, typed IPC, clipboard formatting and settings migration. |
+| Native macOS ARM64 | The AppKit verifier activated keyed panels with Screen Recording denied. A 120 × 160-point fixture produced 240 backing pixels horizontally, 320 vertically, 240 × 320 as bounds and 400 point-to-point. Window-local keyboard input moved exactly 20 backing pixels. Escape, focus loss, display-change notification, deadline and explicit close released the panel. The integrated WKWebView smoke passed in 7.3 s and 6.7 s, covering strict IPC, two successive ruler activations, cancellation and disable cleanup. An earlier smoke timeout at the ruler route is retained in `artifacts/stage4.4/native-smoke.log`. Its cause was unconfirmed. |
+| Translated x86-64 | The AppKit verifier passed functional checks under Rosetta, including pointer and keyboard input, size limits, focus loss and timeout. The translated sustained-activity sample lost focus. It yielded no activity or RSS qualification. The full translated app and native Intel hardware remain open. |
+| Linux ARM64 and x86-64 | Locked Clippy with warnings denied, all targets and all features, passed with the official Rust 1.100.0 toolchain and desktop pkg-config stub. X11 and Wayland capabilities remain unavailable. Live WebKitGTK, Xvfb and compositor behavior were untested. |
+| Browser and accessibility | Seven frontend unit tests and 232 Playwright checks passed. Historical snapshot files and comparator settings were preserved. The new tests exercise the mode picker from the keyboard, explicit activation, cancellation, numeric units, copy, navigation and unavailable X11/Wayland sessions. |
+| Performance | The native AppKit verifier measured 6.05 ms warm p95 activation, 109.53 MiB peak process RSS and 2.45% of one core during the 30-input/sec active sample. Paired 30.1-second host-only idle runs measured 0.000% of one core and 20.0 MB in both modes. |
+| Security | Source SPDX 2.3 regenerated with 454 entries and unchanged lockfiles. Existing GLib, proc-macro-error and Chrono advisory findings remain visible. License, bans, source, dependency-boundary and secret checks passed. RUSTSEC-2024-0429 still blocks Linux production. |
+
+Hardware rotation, mixed-display physical interaction, native Intel, VoiceOver, Orca, packaging and trademark qualification remain open. See the [utility record](../utilities/SCREEN_RULER.md) and [performance budgets](../PERFORMANCE_BUDGETS.md#screen-ruler). Local verification logs and the source SBOM are under `artifacts/stage4.4/`.

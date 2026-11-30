@@ -10,6 +10,7 @@ pub mod preview;
 pub mod registry;
 pub mod rename;
 pub mod resize;
+pub mod ruler;
 pub mod runtime;
 pub mod settings;
 pub mod shortcut;

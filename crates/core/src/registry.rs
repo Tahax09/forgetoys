@@ -13,6 +13,7 @@ pub enum UtilityId {
     QuickPreview,
     TextExtractor,
     FileLocksmith,
+    ScreenRuler,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Eq, Ord, PartialEq, PartialOrd)]
@@ -22,6 +23,7 @@ pub enum Capability {
     SelectedFiles,
     OfflineOcr,
     FileInspection,
+    ScreenGeometry,
     Clipboard,
     IdleInhibit,
     ManualColorEntry,
@@ -62,7 +64,7 @@ pub struct Utility {
 use Capability as C;
 use UtilityId as U;
 
-pub const UTILITIES: [Utility; 9] = [
+pub const UTILITIES: [Utility; 10] = [
     Utility {
         id: U::CommandPalette,
         name: "Command Palette",
@@ -141,6 +143,14 @@ pub const UTILITIES: [Utility; 9] = [
         optional: &[],
         implementation_stage: 4,
     },
+    Utility {
+        id: U::ScreenRuler,
+        name: "Screen Ruler",
+        description: "Measure points, distances and boxes on a display.",
+        required: &[C::ScreenGeometry],
+        optional: &[C::Clipboard],
+        implementation_stage: 4,
+    },
 ];
 
 pub fn utility(id: UtilityId) -> &'static Utility {
@@ -164,7 +174,7 @@ mod tests {
             assert_eq!(serde_json::from_str::<UtilityId>(&json).unwrap(), item.id);
             assert!(names.insert(json));
         }
-        assert_eq!(names.len(), 9);
+        assert_eq!(names.len(), 10);
         assert!(serde_json::from_str::<UtilityId>("\"external\"").is_err());
     }
 

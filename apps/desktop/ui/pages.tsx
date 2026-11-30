@@ -44,6 +44,7 @@ export interface PageProps {
 const QuickPreviewTool = lazy(() => import("./preview-tool"));
 const TextExtractorTool = lazy(() => import("./ocr-tool"));
 const FileLocksmithTool = lazy(() => import("./locksmith-tool"));
+const ScreenRulerTool = lazy(() => import("./ruler-tool"));
 
 const tools: Partial<Record<UtilityId, (props: SettingsToolProps) => ReactNode>> = {
   "text-transformations": TextTransformationsTool,
@@ -52,6 +53,7 @@ const tools: Partial<Record<UtilityId, (props: SettingsToolProps) => ReactNode>>
   "command-palette": CommandPaletteTool,
   awake: AwakeTool,
   "color-picker": ColorPickerTool,
+  "screen-ruler": (props) => <Suspense fallback={<p role="status">Loading Screen Ruler…</p>}><ScreenRulerTool {...props} /></Suspense>,
   "file-locksmith": (props) => <Suspense fallback={<p role="status">Loading File Locksmith…</p>}><FileLocksmithTool {...props} /></Suspense>,
   "text-extractor": (props) => <Suspense fallback={<p role="status">Loading Text Extractor…</p>}><TextExtractorTool {...props} /></Suspense>,
   "quick-preview": (props) => <Suspense fallback={<p role="status">Loading Quick Preview…</p>}><QuickPreviewTool {...props} /></Suspense>,
@@ -80,8 +82,14 @@ function CapabilityBadge({ snapshot, capability }: { snapshot: Snapshot; capabil
   return <Badge tone={look.tone} icon={look.icon}>{stateNames[status.state]}</Badge>;
 }
 
-function ocrUnavailable(snapshot: Snapshot, id: UtilityId) {
-  return id === "text-extractor" && capabilityStatus(snapshot, "offline-ocr").state !== "available";
+const gatedUtilities: Partial<Record<UtilityId, Capability>> = {
+  "text-extractor": "offline-ocr",
+  "screen-ruler": "screen-geometry",
+};
+
+function unavailableCapability(snapshot: Snapshot, id: UtilityId): Capability | undefined {
+  const capability = gatedUtilities[id];
+  if (capability && capabilityStatus(snapshot, capability).state !== "available") return capability;
 }
 
 function PlannedBadge({ stage }: { stage: number }) {
@@ -148,7 +156,7 @@ export function DashboardPage({ snapshot, heading, navigate, setUtility, busy, p
                   <span className="t-caption t-secondary">{utility.id in tools ? "Ready" : "Planned"}</span>
                 </button>
                 <ToggleSwitch checked={snapshot.settings.utilities[utility.id]} stateText={false} label={`Enable ${utility.name}`}
-                  disabled={busy || !snapshot.settings_writable || ocrUnavailable(snapshot, utility.id)} onChange={(on) => setUtility(utility.id, on)} />
+                  disabled={busy || !snapshot.settings_writable || !!unavailableCapability(snapshot, utility.id)} onChange={(on) => setUtility(utility.id, on)} />
               </li>
             ))}
           </ul>
@@ -210,7 +218,7 @@ export function GeneralPage({ snapshot, heading, busy, setAppearance, setMenuBar
 
 export function DiagnosticsPage({ snapshot, heading, busy, refresh }: PageProps) {
   const capabilities = (Object.keys(capabilityNames) as Capability[]).filter((capability) => (
-    !["offline-ocr", "file-inspection"].includes(capability) || snapshot.capabilities.some((status) => status.capability === capability)
+    !["offline-ocr", "file-inspection", "screen-geometry"].includes(capability) || snapshot.capabilities.some((status) => status.capability === capability)
   ));
   return (
     <div className="page">
@@ -243,7 +251,7 @@ export function UtilityPage({ snapshot, heading, busy, platform, setUtility, uti
   const Tool = tools[utility.id];
   const [editing, setEditing] = useState<{ capability: Capability; opener: HTMLElement }>();
   const enabled = snapshot.settings.utilities[utility.id];
-  const unsupported = ocrUnavailable(snapshot, utility.id);
+  const unsupported = unavailableCapability(snapshot, utility.id);
   const capabilities = [...utility.required.map((c) => [c, true] as const), ...utility.optional.map((c) => [c, false] as const)];
   const editingStatus = editing && capabilityStatus(snapshot, editing.capability);
   return (
@@ -254,14 +262,14 @@ export function UtilityPage({ snapshot, heading, busy, platform, setUtility, uti
         <div>
           <p className="t-secondary m-0">{utility.description}</p>
           <div className="page-badges">
-            {unsupported ? <CapabilityBadge snapshot={snapshot} capability="offline-ocr" /> : Tool ? <Badge tone="success" icon="checkmarkCircle-filled">Available</Badge> : <PlannedBadge stage={utility.implementation_stage} />}
+            {unsupported ? <CapabilityBadge snapshot={snapshot} capability={unsupported} /> : Tool ? <Badge tone="success" icon="checkmarkCircle-filled">Available</Badge> : <PlannedBadge stage={utility.implementation_stage} />}
             {utility.id === "color-picker" && <Badge tone="neutral" icon="color-regular">Color math ready</Badge>}
           </div>
         </div>
       </div>
       <SettingsGroup>
         <SettingsCard icon={utilityIcons[utility.id]} headerId={`${utility.id}-enable`} header={`Enable ${utility.name}`}>
-          <ToggleSwitch labelledBy={`${utility.id}-enable`} checked={enabled} disabled={busy || !snapshot.settings_writable || unsupported}
+          <ToggleSwitch labelledBy={`${utility.id}-enable`} checked={enabled} disabled={busy || !snapshot.settings_writable || !!unsupported}
             onChange={(on) => setUtility(utility.id, on)} />
         </SettingsCard>
       </SettingsGroup>

@@ -9,7 +9,7 @@ to settle, then samples CPU time of the host and the WebKit helpers it started o
 import argparse, json, os, re, subprocess, tempfile, threading, queue, time
 from pathlib import Path
 
-UTILITIES = ["command-palette", "batch-rename", "image-resizer", "text-transformations", "awake", "color-picker", "quick-preview", "text-extractor", "file-locksmith"]
+UTILITIES = ["command-palette", "batch-rename", "image-resizer", "text-transformations", "awake", "color-picker", "quick-preview", "text-extractor", "file-locksmith", "screen-ruler"]
 
 
 def ps():
@@ -48,6 +48,7 @@ def main():
     utility_mode.add_argument("--stage3", action="store_true", help="enable Command Palette, Awake and Color Picker; open the palette once")
     utility_mode.add_argument("--ocr", action="store_true", help="enable Text Extractor and leave it unused")
     utility_mode.add_argument("--locksmith", action="store_true", help="enable File Locksmith and leave it unused")
+    utility_mode.add_argument("--ruler", action="store_true", help="enable Screen Ruler and leave it unused")
     parser.add_argument("--release", type=int, default=600, help="seconds before the hidden palette is released (measurement builds)")
     options = parser.parse_args()
     if options.host_only and options.stage3:
@@ -62,7 +63,9 @@ def main():
             enabled = {"text-extractor"}
         if options.locksmith:
             enabled = {"file-locksmith"}
-        settings = {"version": 5, "appearance": "system", "menu_bar": False, "utilities": {u: u in enabled for u in UTILITIES},
+        if options.ruler:
+            enabled = {"screen-ruler"}
+        settings = {"version": 6, "appearance": "system", "menu_bar": False, "utilities": {u: u in enabled for u in UTILITIES},
                     "shortcuts": {"command-palette": {"mode": "default"}, "color-picker": {"mode": "default"}},
                     "awake": {"minutes": 60, "keep_display": False}, "color_picker": {"history_enabled": False, "history": []}}
         path = config / "settings.json"
@@ -96,6 +99,7 @@ def main():
             "stage3_enabled": options.stage3,
             "ocr_enabled": options.ocr,
             "locksmith_enabled": options.locksmith,
+            "ruler_enabled": options.ruler,
             "host_only": options.host_only,
             "palette_opened_once": palette,
             "window_s": round(end - start, 1),

@@ -32,6 +32,11 @@ fn main() {
             "locksmith_start",
             "locksmith_status",
             "locksmith_cancel",
+            "ruler_scope",
+            "ruler_start",
+            "ruler_status",
+            "ruler_cancel",
+            "ruler_copy",
             "set_shortcut",
             "palette_open",
             "take_route",
@@ -60,6 +65,7 @@ fn build_native_shell() {
     println!("cargo:rerun-if-changed=native/Shell.swift");
     println!("cargo:rerun-if-changed=native/Utilities.swift");
     println!("cargo:rerun-if-changed=native/VisionText.swift");
+    println!("cargo:rerun-if-changed=native/ScreenRuler.swift");
     println!("cargo:rerun-if-env-changed=DEVELOPER_DIR");
     println!("cargo:rerun-if-env-changed=TOOLCHAINS");
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
@@ -98,6 +104,7 @@ fn build_native_shell() {
             "native/Shell.swift",
             "native/Utilities.swift",
             "native/VisionText.swift",
+            "native/ScreenRuler.swift",
             "-o",
         ])
         .arg(out.join("libForgeToysShell.a"))

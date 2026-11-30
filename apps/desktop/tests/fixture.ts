@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { AwakeStatus, CapabilityStatus, DesktopBridge, PaletteBridge, PaletteHit, FileTarget, LocksmithSnapshot, OcrSnapshot, QuickPreview, RenameRow, ResizeProgress, SelectionSummary, Snapshot, Utility } from "../ui/model.ts";
+import type { AwakeStatus, CapabilityStatus, DesktopBridge, PaletteBridge, PaletteHit, FileTarget, LocksmithSnapshot, OcrSnapshot, QuickPreview, RenameRow, ResizeProgress, RulerStatus, SelectionSummary, Snapshot, Utility } from "../ui/model.ts";
 
 const utilities: Utility[] = [
   { id: "command-palette", name: "Command Palette", description: "Find applications and run built-in actions.", required: ["app-catalog"], optional: ["global-shortcut"], implementation_stage: 3 },
@@ -23,6 +23,7 @@ export interface FixtureOptions {
   preview?: boolean;
   ocr?: boolean;
   locksmith?: boolean;
+  ruler?: boolean;
 }
 
 const sampleNames = ["IMG_0001.JPG", "IMG_0002.JPG", "holiday notes.txt", "Report (final).docx"];
@@ -51,6 +52,10 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       { capability: "idle-inhibit", state: "available", detail: "IOKit power assertion, released when Awake stops, expires or the app quits." },
     );
   }
+  if (options.ruler) capabilities.push({
+    capability: "screen-geometry", state: session === "mac-os" ? "available" : "unsupported",
+    detail: session === "mac-os" ? "Fixture display geometry." : "Screen Ruler is unavailable on this desktop session.",
+  });
   if (options.locksmith) capabilities.push({ capability: "file-inspection", state: "available", detail: "Fixture file inspection" });
   if (options.ocr) {
     capabilities.push({
@@ -72,7 +77,7 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       shortcuts: { "command-palette": { mode: "default" }, "color-picker": { mode: "default" } },
       awake: { minutes: 60, keep_display: false },
       color_picker: { history_enabled: false, history: [] },
-      utilities: { "command-palette": !!options.tools, "batch-rename": !!options.tools, "image-resizer": !!options.tools, "text-transformations": !!options.tools, awake: !!options.tools, "color-picker": !!options.tools, "quick-preview": !!options.tools && !!options.preview, "text-extractor": !!options.tools && !!options.ocr && session === "mac-os", "file-locksmith": !!options.locksmith && !!options.tools },
+      utilities: { "command-palette": !!options.tools, "batch-rename": !!options.tools, "image-resizer": !!options.tools, "text-transformations": !!options.tools, awake: !!options.tools, "color-picker": !!options.tools, "quick-preview": !!options.tools && !!options.preview, "text-extractor": !!options.tools && !!options.ocr && session === "mac-os", "file-locksmith": !!options.locksmith && !!options.tools, "screen-ruler": !!options.ruler && !!options.tools && session === "mac-os" },
     },
     storage: options.readOnly ? "read-only-future-version" : "default",
     settings_writable: !options.readOnly,
@@ -97,6 +102,7 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       ...(options.preview ? [{ id: "quick-preview", name: "Quick Preview", description: "Preview a selected image or plain-text file.", required: ["selected-files"], optional: [], implementation_stage: 4 } as const satisfies Utility] : []),
       ...(options.ocr ? [{ id: "text-extractor", name: "Text Extractor", description: "Recognize editable text in a selected image or screen region.", required: ["offline-ocr"], optional: ["selected-files", "clipboard"], implementation_stage: 4 } as const satisfies Utility] : []),
       ...(options.locksmith ? [{ id: "file-locksmith", name: "File Locksmith", description: "See which processes have references to selected files and folders.", required: ["selected-files", "file-inspection"], optional: [], implementation_stage: 4 } as const satisfies Utility] : []),
+      ...(options.ruler ? [{ id: "screen-ruler", name: "Screen Ruler", description: "Measure points, distances and boxes on a display.", required: ["screen-geometry"], optional: ["clipboard"], implementation_stage: 4 } as const satisfies Utility] : []),
     ],
     capabilities,
   };
@@ -122,6 +128,13 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
   let preview: QuickPreview | null = null;
   let activeTarget: FileTarget | null = null;
   let ocr: OcrSnapshot = { selected: null, status: null };
+  let ruler: RulerStatus | null = null;
+  let rulerScoped = false;
+  let rulerCopies = 0;
+  if (options.ruler) Object.assign(window, {
+    __fixtureRulerResult: (value: RulerStatus) => { if (rulerScoped) ruler = value; },
+    __fixtureRulerState: () => ({ scoped: rulerScoped, status: ruler, copies: rulerCopies }),
+  });
   let locksmith: LocksmithSnapshot = { selected: [], status: null };
   if (options.locksmith) Object.assign(window, {
     __fixtureLocksmith: (value: LocksmithSnapshot) => {
@@ -200,6 +213,11 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
     locksmithStart: () => { locksmith = { ...locksmith, status: { kind: "running" } }; return Promise.resolve(); },
     locksmithStatus: () => Promise.resolve(locksmith),
     locksmithCancel: () => { locksmith = { ...locksmith, status: null }; return Promise.resolve(); },
+    rulerScope: (active) => { rulerScoped = active; if (!active) ruler = null; return Promise.resolve(); },
+    rulerStart: () => { ruler = { kind: "active" }; return Promise.resolve(); },
+    rulerStatus: () => Promise.resolve(ruler),
+    rulerCancel: () => { ruler = null; return Promise.resolve(); },
+    rulerCopy: () => { rulerCopies += 1; return Promise.resolve(); },
     ocrStart: (source) => {
       ocr = { ...ocr, status: source === "region" ? { kind: "failed", error: "permission-denied" } : { kind: "running" } };
       return Promise.resolve();

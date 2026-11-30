@@ -27,7 +27,7 @@
 
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const snapshot = await invoke("dashboard_snapshot");
-  assert(snapshot.utilities.length === 9, "nine native utility records");
+  assert(snapshot.utilities.length === 10, "ten native utility records");
   const mac = snapshot.session === "mac-os";
   const expected = mac ? "macos" : "fluent";
   if (mac) {
@@ -229,6 +229,38 @@
   mainSwitch().click();
   await waitFor(() => !references(), "File Locksmith releases results on disable");
   assert(await fails(invoke("locksmith_status", {}), "unavailable"), "File Locksmith refuses disabled IPC");
+
+  navButton("Screen Ruler").click();
+  await waitFor(() => heading("Screen Ruler") && mainSwitch(), "Screen Ruler navigation");
+  assert(mainSwitch().getAttribute("aria-checked") === "false", "Screen Ruler starts disabled");
+  assert(await fails(invoke("ruler_start", { mode: "horizontal", x: 12 }), "invalid-input"), "ruler rejects caller coordinates");
+  if (mac) {
+    mainSwitch().click();
+    const measure = () => [...document.querySelectorAll("main button")].find((entry) => entry.textContent === "Start measurement");
+    await waitFor(() => measure() && !measure().disabled, "ruler controls ready");
+    assert(await fails(invoke("ruler_copy", {}), "unavailable"), "nothing can be copied before a result");
+    for (let cycle = 0; cycle < 2; cycle += 1) {
+      measure().click();
+      let status;
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        status = await invoke("ruler_status", {});
+        if (status?.kind === "active") break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      assert(status?.kind === "active", "native AppKit ruler is active");
+      if (cycle === 0) {
+        await invoke("ruler_cancel", {});
+        assert((await invoke("ruler_status", {})) === null, "cancel clears active overlay");
+        await waitFor(() => !measure()?.disabled, "ruler ready to reopen");
+      }
+    }
+    mainSwitch().click();
+    await waitFor(() => !measure(), "ruler controls removed on disable");
+    assert(await fails(invoke("ruler_status", {}), "unavailable"), "ruler IPC unavailable after disable");
+  } else {
+    assert(mainSwitch().disabled && await fails(invoke("ruler_scope", { active: true }), "unavailable"),
+      "unsupported Linux session refuses activation");
+  }
 
   navButton("General").click();
   await waitFor(() => document.querySelector("img.about-mark")?.naturalWidth > 0, "bundled ForgeToys image loaded under CSP");

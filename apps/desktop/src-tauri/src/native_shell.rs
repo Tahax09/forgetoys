@@ -57,7 +57,7 @@ pub fn active() -> bool {
 const CONFIG: &str = r#"{"selected":"dashboard","sections":[
  {"title":"","items":[{"id":"dashboard","title":"Dashboard","symbol":"square.grid.2x2"},{"id":"general","title":"General","symbol":"gearshape"}]},
  {"title":"System Tools","items":[{"id":"awake","title":"Awake","symbol":"cup.and.saucer"},{"id":"color-picker","title":"Color Picker","symbol":"eyedropper"},{"id":"command-palette","title":"Command Palette","symbol":"command"},{"id":"text-transformations","title":"Text Transformations","symbol":"textformat"}]},
- {"title":"File Management","items":[{"id":"batch-rename","title":"Batch Rename","symbol":"character.cursor.ibeam"},{"id":"image-resizer","title":"Image Resizer","symbol":"photo.on.rectangle.angled"},{"id":"quick-preview","title":"Quick Preview","symbol":"doc.text.magnifyingglass"},{"id":"text-extractor","title":"Text Extractor","symbol":"text.viewfinder"},{"id":"file-locksmith","title":"File Locksmith","symbol":"lock.document"}]},
+ {"title":"File Management","items":[{"id":"batch-rename","title":"Batch Rename","symbol":"character.cursor.ibeam"},{"id":"image-resizer","title":"Image Resizer","symbol":"photo.on.rectangle.angled"},{"id":"quick-preview","title":"Quick Preview","symbol":"doc.text.magnifyingglass"},{"id":"text-extractor","title":"Text Extractor","symbol":"text.viewfinder"},{"id":"file-locksmith","title":"File Locksmith","symbol":"lock.document"},{"id":"screen-ruler","title":"Screen Ruler","symbol":"ruler"}]},
  {"title":"Support","items":[{"id":"diagnostics","title":"Diagnostics","symbol":"stethoscope"}]}]}"#;
 
 /// Script to run in the page for a native event, or None if the event is not allowed.

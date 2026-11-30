@@ -1,0 +1,26 @@
+# Screen Ruler
+
+Screen Ruler starts disabled. Select horizontal, vertical, bounding box or point to point and explicitly start measurement. The macOS overlay opens on the display under the pointer. Drag between two points, or use the arrow keys and press Space or Return for each point. Arrow keys move by one backing pixel. Shift moves by ten. Escape cancels. The dashboard keeps the result in memory until the next measurement, disable or navigation, and supports explicit plain-text copy.
+
+## Upstream and platform decisions
+
+The pinned PowerToys MeasureTool uses Windows display capture, Direct2D overlays, color-tolerance edge search and geometry conversion. ForgeToys uses the upstream distance and coordinate cases for independent test design. There is no imported upstream source. Manual selections are the initial modes. [Pinned MeasureTool](https://github.com/microsoft/PowerToys/tree/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/MeasureTool) · [Coordinate conversion](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/MeasureTool/MeasureToolCore/CoordinateSystemConversion.h) · [Upstream tests](https://github.com/microsoft/PowerToys/blob/e84973c4f3724eeedd34d836559dac32734c3e22/src/modules/MeasureTool/Tests/MeasureToolCore.UnitTests/MeasurementLogicTests.cpp)
+
+| Platform or option | Decision |
+| --- | --- |
+| macOS | A temporary AppKit panel receives its own foreground input and draws guides. AppKit supplies the visual screen frame and backing conversion. The manual ruler reads no screen pixels and needs no Screen Recording permission. It does not reuse the ScreenCaptureKit OCR path because geometry is sufficient. |
+| X11 | The existing x11rb dependency and XRandR monitor/output transforms are candidates for a runtime-qualified native adapter. Input-only windows or bounded input grabs and temporary guide windows need to be tested with a real X11 session, including grab failure and transformed outputs. The shell advertises this capability as unavailable. |
+| Wayland | The Screenshot portal supplies a screenshot URI. It does not provide the display-space overlay placement, input events and backing transforms this utility requires. A qualified compositor-owned measurement route would be needed. The shell advertises this capability as unavailable, including when XWayland is present. |
+| Edges | Apple's built-in Core Image edge filter and the workspace image crate's convolution primitive can help with an explicit bounded bitmap workflow. An edge filter alone does not establish meaningful object boundaries. Edge snapping remains deferred. Future macOS bitmap work would reuse the OCR permission check and the bounded one-shot capture pattern. |
+
+[AppKit backing conversion](https://developer.apple.com/documentation/appkit/nsscreen/convertrecttobacking(_:)) · [Core Image edge filter](https://developer.apple.com/documentation/coreimage/ciedges) · [Locked image convolution](https://docs.rs/image/0.25.10/image/imageops/fn.filter3x3.html) · [XRandR protocol](https://www.x.org/releases/X11R7.7/doc/randrproto/randrproto.txt) · [Screenshot portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html)
+
+## Coordinate and lifecycle contracts
+
+- The core accepts a display in desktop logical points together with the backing extent of the visual axes after rotation. It translates both points through the same display origin, including negative coordinates. Horizontal and vertical deltas use their respective scale factors. Bounds give width × height, and point-to-point uses Euclidean distance. Fractions are retained internally and displayed to two decimals.
+- Choose both points on one display. Mixed-DPI monitors are handled one at a time using their own coordinate system. Endpoints outside that display are refused. A layout, scale or rotation change closes the active overlay. Backing pixels are compositor-rendered units and can be resampled in scaled display modes. Physical distance needs calibration.
+- One native overlay is active at a time. It accepts only a key window, with a short opening deadline, and closes after at most 30 seconds when the AppKit event loop is responsive. The supported display cap is 6,144 backing pixels per axis and 24 million backing pixels overall. The panel draws only guides and allocates no screenshot buffers.
+- Escape, selection completion, app deactivation, disable, navigation and exit close the overlay. On close the window, view callbacks, timers and notification observers are released. The host matches native callbacks to a single ticket, so a cancelled session cannot supply a later result.
+- The renderer sends a closed measurement mode and explicit lifecycle actions over trusted IPC. Geometry comes from the native event. Copy uses the host-owned result, and cursor coordinates and results stay out of settings and logs. Settings v6 preserves v5 preferences and defaults Screen Ruler to off.
+
+There are no new runtime dependencies. AppKit and the existing pasteboard adapter supply the native functions. See [platform evidence](../testing/PLATFORM_MATRIX.md#stage-44-screen-ruler) and [performance budgets](../PERFORMANCE_BUDGETS.md#screen-ruler).

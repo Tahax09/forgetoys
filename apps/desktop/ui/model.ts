@@ -7,13 +7,15 @@ export type UtilityId =
   | "color-picker"
   | "quick-preview"
   | "text-extractor"
-  | "file-locksmith";
+  | "file-locksmith"
+  | "screen-ruler";
 
 export type Capability =
   | "app-catalog"
   | "selected-files"
   | "offline-ocr"
   | "file-inspection"
+  | "screen-geometry"
   | "clipboard"
   | "idle-inhibit"
   | "manual-color-entry"
@@ -153,6 +155,11 @@ export interface DesktopBridge {
   locksmithStart(): Promise<void>;
   locksmithStatus(): Promise<LocksmithSnapshot>;
   locksmithCancel(): Promise<void>;
+  rulerScope(active: boolean): Promise<void>;
+  rulerStart(mode: RulerMode): Promise<void>;
+  rulerStatus(): Promise<RulerStatus | null>;
+  rulerCancel(): Promise<void>;
+  rulerCopy(): Promise<void>;
   setShortcut(action: ShortcutAction, setting: ShortcutSetting): Promise<Snapshot>;
   openPalette(): Promise<void>;
   takeRoute(): Promise<{ route: string; pick: boolean } | null>;
@@ -166,6 +173,16 @@ export interface DesktopBridge {
 }
 
 export type FileTarget = "batch-rename" | "image-resizer" | "quick-preview" | "text-extractor" | "file-locksmith";
+
+export type RulerMode = "horizontal" | "vertical" | "bounding-box" | "point-to-point";
+export type RulerError = "unavailable" | "busy" | "invalid-display" | "display-too-large" | "display-changed" | "outside-display" | "cancelled" | "timed-out";
+export interface RulerUnits { points: number; backing_pixels: number }
+export interface RulerMeasurement {
+  mode: RulerMode;
+  value: { kind: "length"; length: RulerUnits } | { kind: "bounds"; width: RulerUnits; height: RulerUnits };
+}
+export type RulerStatus = { kind: "opening" | "active" } | { kind: "measured"; measurement: RulerMeasurement } |
+  { kind: "failed"; error: RulerError };
 
 export type FileReference = "open-handle" | "mapped-file" | "advisory-lock";
 export type LocksmithError = "missing-selection" | "too-many-items" | "unavailable" | "permission-denied" | "cancelled" | "timed-out" | "busy";
@@ -323,6 +340,7 @@ export const capabilityNames: Record<Capability, string> = {
   "selected-files": "File selection",
   "offline-ocr": "Offline text recognition",
   "file-inspection": "File reference inspection",
+  "screen-geometry": "Display geometry",
   clipboard: "Clipboard",
   "idle-inhibit": "Sleep inhibition",
   "manual-color-entry": "Manual color entry",

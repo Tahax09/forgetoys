@@ -69,6 +69,10 @@ Stage 4.1 was accepted at `7b59fd1`. Text Extractor provides local selected-imag
 
 Stage 4.2 was conditionally approved at `2daa205`. File Locksmith adds read-only inspection of selected files and bounded directory trees. macOS reports open handles and mappings through libproc. The Linux procfs adapter can additionally report PID-attributed advisory locks. Native platform, Linux runtime, security, release and trademark gates remain open. [Utility record](utilities/FILE_LOCKSMITH.md) · [Platform evidence](testing/PLATFORM_MATRIX.md#stage-43-file-locksmith)
 
+## Stage 4.4 · Screen Ruler
+
+Stage 4.3 was conditionally approved at `c7c73dc`. Screen Ruler adds four manual measurement modes through a single-display macOS AppKit overlay. Edge detection, Linux desktop adapters, mixed-display hardware and native assistive-technology qualification remain pending. [Utility record](utilities/SCREEN_RULER.md) · [Platform evidence](testing/PLATFORM_MATRIX.md#stage-44-screen-ruler)
+
 ## Packaging and distribution strategy
 
 - macOS uses per-arch build jobs, then a verified universal app if both supported slices and native shims align. Pin the minimum OS and stable ID, Developer ID sign with hardened runtime and minimal entitlements, notarize, staple, and verify on clean Apple Silicon and Intel systems. Use an offline-installable DMG and include per-user data removal instructions.
