@@ -24,4 +24,5 @@ Each utility record states: implementation strategy, upstream references, reused
 | Quick Preview | 4.1 · implemented | [QUICK_PREVIEW.md](QUICK_PREVIEW.md) |
 | Text Extractor | 4.2 · macOS image OCR, screen capture pending qualification | [TEXT_EXTRACTOR.md](TEXT_EXTRACTOR.md) |
 | File Locksmith | 4.3 · native read-only inspection | [FILE_LOCKSMITH.md](FILE_LOCKSMITH.md) |
+| Quick Accent | 4.5 · implemented | [QUICK_ACCENT.md](QUICK_ACCENT.md) |
 | Screen Ruler | 4.4 · native macOS manual geometry | [SCREEN_RULER.md](SCREEN_RULER.md) |

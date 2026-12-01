@@ -14,6 +14,7 @@
 | Linux dependency qualification | Blocked. Current released stack resolves glib 0.18.5 on both CPU architectures. No approved patched path or risk acceptance. Default Linux bundling is disabled. | [Dependency gate](security/THREAT_MODEL.md#stage-1-dependency-gate). |
 | Dashboard UI | Platform-adaptive presentation over one React tree: Apple HIG on macOS, PowerToys-inspired Fluent 2 on Linux (future Windows). Custom token-based components, no component library. macOS native Liquid Glass/vibrancy availability-gated but disabled: needs a transparent WebView, which requires Tauri `macos-private-api` (not approved) | [ADR 0005](architecture/adr/0005-platform-adaptive-presentation.md), [design record](design/DESIGN.md). Approval decision pending. |
 | Native entry points | Foreground dashboard on launch. macOS adds app menu and optional menu bar item, with controls off by default. Linux relies on the desktop launcher. | [Architecture](architecture/ARCHITECTURE.md#stage-1-implementation). |
+| Quick Accent input | AppKit and GTK own their chooser events. The user copies one catalog character. macOS offers an opt-in Carbon chord. | Reassess direct text entry and per-session activation when public APIs can preserve focused-field, secure-input and IME behavior. [Utility record](utilities/QUICK_ACCENT.md) · [Stage 6.1 backlog](utilities/PARITY_BACKLOG.md) |
 
 ## ForgeToys name availability
 

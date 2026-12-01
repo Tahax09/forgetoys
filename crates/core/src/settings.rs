@@ -11,7 +11,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const VERSION: u32 = 6;
+const VERSION: u32 = 7;
 const LIMIT: u64 = 16 * 1024;
 static NONCE: AtomicU64 = AtomicU64::new(0);
 
@@ -34,6 +34,8 @@ pub struct Settings {
     pub shortcuts: BTreeMap<Action, shortcut::Setting>,
     pub awake: AwakePrefs,
     pub color_picker: ColorPrefs,
+    #[serde(default)]
+    pub quick_accent: crate::accent::Group,
 }
 
 /// Last Awake choices, restored in the form; a lease is never restored at startup.
@@ -107,6 +109,7 @@ impl Default for Settings {
             shortcuts: default_shortcuts(),
             awake: AwakePrefs::default(),
             color_picker: ColorPrefs::default(),
+            quick_accent: crate::accent::Group::default(),
         }
     }
 }
@@ -186,6 +189,7 @@ fn decode(bytes: &[u8]) -> Decoded {
                     3 => Decoded::Migrated(settings, "v3"),
                     4 => Decoded::Migrated(settings, "v4"),
                     5 => Decoded::Migrated(settings, "v5"),
+                    6 => Decoded::Migrated(settings, "v6"),
                     _ => Decoded::Current(settings),
                 }
             }
@@ -624,6 +628,34 @@ mod tests {
                 .starts_with("settings-v4")
                 && fs::read(entry.path()).is_ok_and(|archive| archive == bytes)
         }));
+    }
+
+    #[test]
+    fn migrates_v6_without_enabling_quick_accent_or_changing_existing_settings() {
+        let mut document = serde_json::to_value(Settings::default()).unwrap();
+        document["version"] = serde_json::json!(6);
+        document["utilities"]["screen-ruler"] = serde_json::json!(true);
+        document["utilities"]
+            .as_object_mut()
+            .unwrap()
+            .remove("quick-accent");
+        document["shortcuts"]
+            .as_object_mut()
+            .unwrap()
+            .remove("quick-accent");
+        document.as_object_mut().unwrap().remove("quick_accent");
+        let Decoded::Migrated(settings, "v6") = decode(&serde_json::to_vec(&document).unwrap())
+        else {
+            panic!("expected a v6 migration")
+        };
+        assert_eq!(settings.version, VERSION);
+        assert!(settings.utilities[&UtilityId::ScreenRuler]);
+        assert!(!settings.utilities[&UtilityId::QuickAccent]);
+        assert_eq!(settings.quick_accent, crate::accent::Group::All);
+        assert_eq!(
+            settings.shortcuts[&Action::QuickAccent],
+            shortcut::Setting::Default
+        );
     }
 
     #[test]

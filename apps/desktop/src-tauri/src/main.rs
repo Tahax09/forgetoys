@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+mod accent_work;
 mod awake_service;
 mod hotkeys;
 mod ipc;
@@ -66,7 +67,7 @@ pub struct RouteRequest {
 }
 
 /// Every registered utility runs on demand: no background instance, work only on request.
-fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 10] {
+fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 11] {
     [
         (
             UtilityId::BatchRename,
@@ -81,6 +82,7 @@ fn factories() -> [(UtilityId, forgetoys_core::runtime::Factory); 10] {
         (UtilityId::TextExtractor, on_demand),
         (UtilityId::FileLocksmith, on_demand),
         (UtilityId::ScreenRuler, on_demand),
+        (UtilityId::QuickAccent, on_demand),
     ]
 }
 
@@ -211,6 +213,20 @@ impl AppState {
                 "Screen Ruler is unavailable on this desktop session."
             },
         });
+        let accent_available = matches!(session, Session::MacOs | Session::X11 | Session::Wayland);
+        capabilities.push(CapabilityStatus {
+            capability: Capability::AccentChooser,
+            state: if accent_available {
+                CapabilityState::Available
+            } else {
+                CapabilityState::Unsupported
+            },
+            detail: if accent_available {
+                "Foreground native chooser with explicit clipboard copy."
+            } else {
+                "Quick Accent requires a supported desktop session."
+            },
+        });
         let mut runtime = Runtime::with_factories(factories());
         for status in &capabilities {
             runtime.set_capability(status.capability, status.state);
@@ -325,12 +341,14 @@ impl AppState {
         let wanted: Vec<hotkeys::Wanted> = self
             .chords()
             .into_iter()
+            .filter(|(action, _)| *action != Action::QuickAccent || self.session == Session::MacOs)
             .map(|(action, chord)| hotkeys::Wanted {
                 action,
                 chord,
                 enabled: self.enabled(match action {
                     Action::CommandPalette => UtilityId::CommandPalette,
                     Action::ColorPicker => UtilityId::ColorPicker,
+                    Action::QuickAccent => UtilityId::QuickAccent,
                 }),
             })
             .collect();
@@ -447,6 +465,7 @@ fn dashboard(app: &AppHandle) -> tauri::Result<()> {
                 state.work.stop(work::DropTarget::TextExtractor);
                 state.work.stop(work::DropTarget::FileLocksmith);
                 state.ruler.leave(&drop_app);
+                accent_work::close();
             }
         }
         _ => {}
@@ -540,6 +559,21 @@ pub fn on_action(app: &AppHandle, action: forgetoys_core::shortcut::Action) {
             let _ = open_palette(app);
         }
         forgetoys_core::shortcut::Action::ColorPicker => show_route(app, "color-picker", true),
+        forgetoys_core::shortcut::Action::QuickAccent => {
+            let group = app
+                .state::<Mutex<AppState>>()
+                .lock()
+                .ok()
+                .and_then(|mut state| {
+                    (state.session == Session::MacOs
+                        && state.capability(Capability::Clipboard)
+                        && state.runtime.activate(UtilityId::QuickAccent).is_ok())
+                    .then_some(state.loaded.settings.quick_accent)
+                });
+            if let Some(group) = group {
+                let _ = accent_work::open(app.get_webview_window(DASHBOARD).as_ref(), group, true);
+            }
+        }
     }
 }
 
@@ -595,13 +629,14 @@ pub fn shell_select(window: &tauri::WebviewWindow, route: &'static str) -> bool 
     false
 }
 
-pub const SHELL_ROUTES: [&str; 14] = [
+pub const SHELL_ROUTES: [&str; 15] = [
     "dashboard",
     "general",
     "awake",
     "color-picker",
     "command-palette",
     "text-transformations",
+    "quick-accent",
     "batch-rename",
     "image-resizer",
     "quick-preview",
@@ -688,6 +723,9 @@ fn main() {
             ipc::ruler_status,
             ipc::ruler_cancel,
             ipc::ruler_copy,
+            ipc::accent_open,
+            ipc::accent_close,
+            ipc::accent_group,
             ipc::set_shortcut,
             ipc::palette_open,
             ipc::take_route,
@@ -779,6 +817,7 @@ fn main() {
                 return;
             };
             state.ruler.leave(app);
+            accent_work::close();
             state.work.shutdown();
             state.awake.release();
             state.hotkeys.shutdown();

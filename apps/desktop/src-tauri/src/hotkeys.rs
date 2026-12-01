@@ -60,6 +60,7 @@ fn action_id(action: Action) -> &'static str {
     match action {
         Action::CommandPalette => "command-palette",
         Action::ColorPicker => "color-picker",
+        Action::QuickAccent => "quick-accent",
     }
 }
 
@@ -175,6 +176,7 @@ impl Hotkeys {
                     let description = match item.action {
                         Action::CommandPalette => "Open the Command Palette",
                         Action::ColorPicker => "Pick a color",
+                        Action::QuickAccent => "Open Quick Accent",
                     };
                     bind.push((
                         action_id(item.action).to_owned(),

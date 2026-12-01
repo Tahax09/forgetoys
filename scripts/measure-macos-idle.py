@@ -9,7 +9,7 @@ to settle, then samples CPU time of the host and the WebKit helpers it started o
 import argparse, json, os, re, subprocess, tempfile, threading, queue, time
 from pathlib import Path
 
-UTILITIES = ["command-palette", "batch-rename", "image-resizer", "text-transformations", "awake", "color-picker", "quick-preview", "text-extractor", "file-locksmith", "screen-ruler"]
+UTILITIES = ["command-palette", "batch-rename", "image-resizer", "text-transformations", "awake", "color-picker", "quick-preview", "text-extractor", "file-locksmith", "screen-ruler", "quick-accent"]
 
 
 def ps():
@@ -49,6 +49,7 @@ def main():
     utility_mode.add_argument("--ocr", action="store_true", help="enable Text Extractor and leave it unused")
     utility_mode.add_argument("--locksmith", action="store_true", help="enable File Locksmith and leave it unused")
     utility_mode.add_argument("--ruler", action="store_true", help="enable Screen Ruler and leave it unused")
+    utility_mode.add_argument("--accent", action="store_true", help="enable Quick Accent with a registered shortcut and leave it unused")
     parser.add_argument("--release", type=int, default=600, help="seconds before the hidden palette is released (measurement builds)")
     options = parser.parse_args()
     if options.host_only and options.stage3:
@@ -65,9 +66,13 @@ def main():
             enabled = {"file-locksmith"}
         if options.ruler:
             enabled = {"screen-ruler"}
-        settings = {"version": 6, "appearance": "system", "menu_bar": False, "utilities": {u: u in enabled for u in UTILITIES},
+        if options.accent:
+            enabled = {"quick-accent"}
+        settings = {"version": 7, "quick_accent": "all", "appearance": "system", "menu_bar": False, "utilities": {u: u in enabled for u in UTILITIES},
                     "shortcuts": {"command-palette": {"mode": "default"}, "color-picker": {"mode": "default"}},
                     "awake": {"minutes": 60, "keep_display": False}, "color_picker": {"history_enabled": False, "history": []}}
+        if options.accent:
+            settings["shortcuts"]["quick-accent"] = {"mode": "custom", "chord": {"modifiers": ["Meta", "Shift"], "key": "F11"}}
         path = config / "settings.json"
         path.write_text(json.dumps(settings))
         path.chmod(0o600)
@@ -77,18 +82,27 @@ def main():
         if options.stage3:
             env["FORGETOYS_MEASURE_IDLE_PALETTE"] = "1"
             env["FORGETOYS_MEASURE_PALETTE_RELEASE"] = str(options.release)
+        if options.accent:
+            env["FORGETOYS_MEASURE_IDLE_ACCENT"] = "1"
         before = set(ps())
         proc = subprocess.Popen([str(options.binary.resolve())], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         lines = queue.Queue()
         log = []
         threading.Thread(target=lambda: [(lines.put(l.strip()), log.append(f"{time.monotonic():.1f} {l.strip()}")) for l in proc.stdout], daemon=True).start()
         palette = None
+        accent = None
         while True:
             line = lines.get(timeout=120)
             if line.startswith("ldu idle palette"):
                 palette = line.endswith("true")
+            if line.startswith("ldu idle accent "):
+                accent = line.endswith("true")
             if line == "ldu idle start":
                 break
+        if options.accent and accent is not True:
+            proc.terminate()
+            proc.wait(timeout=10)
+            raise RuntimeError("Quick Accent shortcut did not register")
         time.sleep(30)
         start_rows, start = owned(proc.pid, before), time.monotonic()
         time.sleep(options.seconds)
@@ -102,6 +116,7 @@ def main():
             "ruler_enabled": options.ruler,
             "host_only": options.host_only,
             "palette_opened_once": palette,
+            "accent_shortcut_active": accent,
             "window_s": round(end - start, 1),
             "cpu_pct_one_core": round(100 * cpu / (end - start), 3),
             "cpu_pct_by_process": {end_rows[p][2]: round(100 * max(0.0, end_rows[p][1] - start_rows[p][1]) / (end - start), 3) for p in common},

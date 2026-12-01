@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+pub mod accent;
 pub mod awake;
 pub mod calc;
 pub mod color;

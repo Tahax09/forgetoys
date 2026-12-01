@@ -14,6 +14,7 @@ pub enum UtilityId {
     TextExtractor,
     FileLocksmith,
     ScreenRuler,
+    QuickAccent,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Eq, Ord, PartialEq, PartialOrd)]
@@ -24,6 +25,7 @@ pub enum Capability {
     OfflineOcr,
     FileInspection,
     ScreenGeometry,
+    AccentChooser,
     Clipboard,
     IdleInhibit,
     ManualColorEntry,
@@ -64,7 +66,7 @@ pub struct Utility {
 use Capability as C;
 use UtilityId as U;
 
-pub const UTILITIES: [Utility; 10] = [
+pub const UTILITIES: [Utility; 11] = [
     Utility {
         id: U::CommandPalette,
         name: "Command Palette",
@@ -151,6 +153,14 @@ pub const UTILITIES: [Utility; 10] = [
         optional: &[C::Clipboard],
         implementation_stage: 4,
     },
+    Utility {
+        id: U::QuickAccent,
+        name: "Quick Accent",
+        description: "Choose accented characters and copy them for use in any editor.",
+        required: &[C::AccentChooser, C::Clipboard],
+        optional: &[],
+        implementation_stage: 4,
+    },
 ];
 
 pub fn utility(id: UtilityId) -> &'static Utility {
@@ -174,7 +184,7 @@ mod tests {
             assert_eq!(serde_json::from_str::<UtilityId>(&json).unwrap(), item.id);
             assert!(names.insert(json));
         }
-        assert_eq!(names.len(), 10);
+        assert_eq!(names.len(), 11);
         assert!(serde_json::from_str::<UtilityId>("\"external\"").is_err());
     }
 

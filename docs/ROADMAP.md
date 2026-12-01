@@ -73,6 +73,10 @@ Stage 4.2 was conditionally approved at `2daa205`. File Locksmith adds read-only
 
 Stage 4.3 was conditionally approved at `c7c73dc`. Screen Ruler adds four manual measurement modes through a single-display macOS AppKit overlay. Edge detection, Linux desktop adapters, mixed-display hardware and native assistive-technology qualification remain pending. [Utility record](utilities/SCREEN_RULER.md) · [Platform evidence](testing/PLATFORM_MATRIX.md#stage-44-screen-ruler)
 
+## Stage 4.5 · Quick Accent
+
+Stage 4.4 was conditionally approved at `b9e37fc`. Quick Accent adds a native, foreground character chooser with Unicode language groups, explicit copy and an optional macOS activation chord. Linux runtime, native input-method coexistence and accessibility qualification remain open. Stage 6.1 tracks fuller language and symbol coverage, configurable overlays and any qualified native text-entry alternative. [Utility record](utilities/QUICK_ACCENT.md) · [Parity backlog](utilities/PARITY_BACKLOG.md) · [Platform evidence](testing/PLATFORM_MATRIX.md#stage-45-quick-accent)
+
 ## Product evolution during implementation
 
 Use the pinned PowerToys reference as the functional benchmark. Evaluate feature additions, consolidation, redesign and removals against usefulness, usability, platform feasibility, security, performance and maintenance cost. Prioritize completing existing utilities before expanding scope. Add capabilities beyond the reference where evidence justifies them, reuse shared engines for overlapping workflows, and document any proposal to remove redundant, unsafe or irrelevant capabilities. Prefer lightweight, local-first implementations using native APIs and existing maintained engines.

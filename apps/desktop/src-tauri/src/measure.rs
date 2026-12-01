@@ -111,7 +111,12 @@ pub fn page_loaded(window: &Webview, payload: &PageLoadPayload<'_>) {
         && window.label() == DASHBOARD
         && payload.event() == PageLoadEvent::Finished
     {
-        let _ = window.eval(include_str!("../../tests/wkwebview-smoke.js"));
+        let smoke = include_str!("../../tests/wkwebview-smoke.js");
+        if std::env::var_os("FORGETOYS_MEASURE_ACCENT_ONLY").is_some() {
+            let _ = window.eval(format!("window.__lduSmokeAccentOnly = true;\n{smoke}"));
+        } else {
+            let _ = window.eval(smoke);
+        }
     }
 }
 
@@ -208,6 +213,19 @@ fn idle(app: &AppHandle, seconds: u64) {
         let _ = app.run_on_main_thread(move || {
             if let Some(window) = main.get_webview_window(DASHBOARD) {
                 let _ = window.destroy();
+            }
+            if std::env::var_os("FORGETOYS_MEASURE_IDLE_ACCENT").is_some() {
+                let active = main
+                    .state::<std::sync::Mutex<crate::AppState>>()
+                    .lock()
+                    .is_ok_and(|state| {
+                        state
+                            .hotkeys
+                            .status
+                            .get(&forgetoys_core::shortcut::Action::QuickAccent)
+                            .is_some_and(|shortcut| shortcut.state == crate::hotkeys::State::Active)
+                    });
+                println!("ldu idle accent {active}");
             }
             println!("ldu idle start");
         });

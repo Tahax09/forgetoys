@@ -28,5 +28,7 @@ createRoot(root).render(query.has("palette") ? <Palette bridge={fixturePaletteBr
     ocr: query.has("ocr"),
     locksmith: query.has("locksmith"),
     ruler: query.has("ruler"),
+    accent: query.has("accent"),
+    accentError: query.has("accent-error"),
   })} />),
 );

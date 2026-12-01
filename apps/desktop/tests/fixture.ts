@@ -24,6 +24,8 @@ export interface FixtureOptions {
   ocr?: boolean;
   locksmith?: boolean;
   ruler?: boolean;
+  accent?: boolean;
+  accentError?: boolean;
 }
 
 const sampleNames = ["IMG_0001.JPG", "IMG_0002.JPG", "holiday notes.txt", "Report (final).docx"];
@@ -52,6 +54,10 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       { capability: "idle-inhibit", state: "available", detail: "IOKit power assertion, released when Awake stops, expires or the app quits." },
     );
   }
+  if (options.accent) capabilities.push({
+    capability: "accent-chooser", state: session === "unknown" ? "unsupported" : "available",
+    detail: "Foreground native chooser with explicit clipboard copy.",
+  });
   if (options.ruler) capabilities.push({
     capability: "screen-geometry", state: session === "mac-os" ? "available" : "unsupported",
     detail: session === "mac-os" ? "Fixture display geometry." : "Screen Ruler is unavailable on this desktop session.",
@@ -74,10 +80,11 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       version: 2,
       appearance: "system",
       menu_bar: false,
-      shortcuts: { "command-palette": { mode: "default" }, "color-picker": { mode: "default" } },
+      shortcuts: { "command-palette": { mode: "default" }, "color-picker": { mode: "default" }, "quick-accent": { mode: "default" } },
       awake: { minutes: 60, keep_display: false },
       color_picker: { history_enabled: false, history: [] },
-      utilities: { "command-palette": !!options.tools, "batch-rename": !!options.tools, "image-resizer": !!options.tools, "text-transformations": !!options.tools, awake: !!options.tools, "color-picker": !!options.tools, "quick-preview": !!options.tools && !!options.preview, "text-extractor": !!options.tools && !!options.ocr && session === "mac-os", "file-locksmith": !!options.locksmith && !!options.tools, "screen-ruler": !!options.ruler && !!options.tools && session === "mac-os" },
+      quick_accent: "all",
+      utilities: { "command-palette": !!options.tools, "batch-rename": !!options.tools, "image-resizer": !!options.tools, "text-transformations": !!options.tools, awake: !!options.tools, "color-picker": !!options.tools, "quick-preview": !!options.tools && !!options.preview, "text-extractor": !!options.tools && !!options.ocr && session === "mac-os", "file-locksmith": !!options.locksmith && !!options.tools, "screen-ruler": !!options.ruler && !!options.tools && session === "mac-os", "quick-accent": !!options.accent && !!options.tools && session !== "unknown" },
     },
     storage: options.readOnly ? "read-only-future-version" : "default",
     settings_writable: !options.readOnly,
@@ -102,6 +109,7 @@ export function fixture(options: FixtureOptions = {}): Snapshot {
       ...(options.preview ? [{ id: "quick-preview", name: "Quick Preview", description: "Preview a selected image or plain-text file.", required: ["selected-files"], optional: [], implementation_stage: 4 } as const satisfies Utility] : []),
       ...(options.ocr ? [{ id: "text-extractor", name: "Text Extractor", description: "Recognize editable text in a selected image or screen region.", required: ["offline-ocr"], optional: ["selected-files", "clipboard"], implementation_stage: 4 } as const satisfies Utility] : []),
       ...(options.locksmith ? [{ id: "file-locksmith", name: "File Locksmith", description: "See which processes have references to selected files and folders.", required: ["selected-files", "file-inspection"], optional: [], implementation_stage: 4 } as const satisfies Utility] : []),
+      ...(options.accent ? [{ id: "quick-accent", name: "Quick Accent", description: "Choose accented characters and copy them for use in any editor.", required: ["accent-chooser", "clipboard"], optional: [], implementation_stage: 4 } as const satisfies Utility] : []),
       ...(options.ruler ? [{ id: "screen-ruler", name: "Screen Ruler", description: "Measure points, distances and boxes on a display.", required: ["screen-geometry"], optional: ["clipboard"], implementation_stage: 4 } as const satisfies Utility] : []),
     ],
     capabilities,
@@ -130,7 +138,9 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
   let ocr: OcrSnapshot = { selected: null, status: null };
   let ruler: RulerStatus | null = null;
   let rulerScoped = false;
+  let accentOpen = false;
   let rulerCopies = 0;
+  if (options.accent) Object.assign(window, { __fixtureAccentState: () => accentOpen });
   if (options.ruler) Object.assign(window, {
     __fixtureRulerResult: (value: RulerStatus) => { if (rulerScoped) ruler = value; },
     __fixtureRulerState: () => ({ scoped: rulerScoped, status: ruler, copies: rulerCopies }),
@@ -218,6 +228,16 @@ export function fixtureBridge(options: FixtureOptions = {}): DesktopBridge {
     rulerStatus: () => Promise.resolve(ruler),
     rulerCancel: () => { ruler = null; return Promise.resolve(); },
     rulerCopy: () => { rulerCopies += 1; return Promise.resolve(); },
+    accentOpen: () => {
+      if (options.accentError) return Promise.reject({ accent: "secure-input" });
+      accentOpen = true;
+      return Promise.resolve();
+    },
+    accentClose: () => { accentOpen = false; return Promise.resolve(); },
+    accentGroup: (group) => {
+      state.settings.quick_accent = group;
+      return Promise.resolve(structuredClone(state));
+    },
     ocrStart: (source) => {
       ocr = { ...ocr, status: source === "region" ? { kind: "failed", error: "permission-denied" } : { kind: "running" } };
       return Promise.resolve();

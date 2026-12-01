@@ -8,7 +8,7 @@ export type Category = "system-tools" | "file-management";
 export type Route = "dashboard" | "general" | "diagnostics" | "search" | UtilityId;
 
 export const categories: { id: Category; name: string; icon: IconName; utilities: UtilityId[] }[] = [
-  { id: "system-tools", name: "System Tools", icon: "toolbox-regular", utilities: ["awake", "color-picker", "command-palette", "text-transformations"] },
+  { id: "system-tools", name: "System Tools", icon: "toolbox-regular", utilities: ["awake", "color-picker", "command-palette", "text-transformations", "quick-accent"] },
   { id: "file-management", name: "File Management", icon: "folder-regular", utilities: ["batch-rename", "image-resizer", "quick-preview", "text-extractor", "file-locksmith", "screen-ruler"] },
 ];
 
@@ -20,6 +20,7 @@ export const utilityIcons: Record<UtilityId, IconName> = {
   "text-extractor": "textChangeCase-regular",
   "file-locksmith": "document-regular",
   "screen-ruler": "resizeImage-regular",
+  "quick-accent": "keyboard-regular",
   "text-transformations": "textChangeCase-regular",
   awake: "drinkCoffee-regular",
   "color-picker": "eyedropper-regular",
@@ -49,6 +50,7 @@ export const plannedGroups: Record<UtilityId, PlannedGroup[]> = {
   "text-extractor": [],
   "file-locksmith": [],
   "screen-ruler": [],
+  "quick-accent": [],
   "command-palette": [
     { header: "Activation", settings: [
       { key: "shortcut", header: "Activation shortcut", description: "Opens the palette when a global shortcut is supported. The dashboard stays available as a foreground entry.", icon: "keyboard-regular", control: { kind: "shortcut", capability: "global-shortcut" } },
@@ -135,6 +137,7 @@ const readyTargets: Record<UtilityId, string[]> = {
   "text-extractor": [],
   "file-locksmith": [],
   "screen-ruler": [],
+  "quick-accent": [],
   "command-palette": ["shortcut", "sources"],
   "batch-rename": [],
   "image-resizer": [],

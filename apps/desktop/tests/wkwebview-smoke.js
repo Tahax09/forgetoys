@@ -27,7 +27,7 @@
 
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const snapshot = await invoke("dashboard_snapshot");
-  assert(snapshot.utilities.length === 10, "ten native utility records");
+  assert(snapshot.utilities.length === 11, "eleven native utility records");
   const mac = snapshot.session === "mac-os";
   const expected = mac ? "macos" : "fluent";
   if (mac) {
@@ -43,7 +43,45 @@
   assert(await rejected(invoke("set_appearance", { appearance: "dark", file: "fixture" }), "invalid-input"), "extra fields rejected");
   assert(await rejected(invoke("plugin:window|close", {})), "ungranted built-in command rejected");
 
+  async function verifyQuickAccent() {
+    navButton("Quick Accent").click();
+    await waitFor(() => heading("Quick Accent") && mainSwitch(), "Quick Accent navigation");
+    assert(mainSwitch().getAttribute("aria-checked") === "false", "Quick Accent starts disabled");
+    assert(await fails(invoke("accent_open", { text: "é" }), "invalid-input"), "accent rejects renderer text");
+    assert(await fails(invoke("accent_open", {}), "unavailable"), "disabled accent refuses activation");
+    if (mac) {
+      mainSwitch().click();
+      await waitFor(() => mainSwitch().getAttribute("aria-checked") === "true", "Quick Accent enabled");
+      assert(await fails(invoke("set_shortcut", {
+        action: "quick-accent",
+        setting: { mode: "custom", chord: { modifiers: ["Meta", "Shift"], key: "Space" } },
+      }), { shortcut: "duplicate" }), "Quick Accent rejects another utility’s chord");
+      await invoke("set_shortcut", {
+        action: "quick-accent",
+        setting: { mode: "custom", chord: { modifiers: ["Meta", "Shift"], key: "F11" } },
+      });
+      assert((await invoke("dashboard_snapshot")).shortcuts.find((s) => s.action === "quick-accent").state === "active",
+        "Quick Accent chord registered");
+      assert((await invoke("accent_group", { group: "french" })).settings.quick_accent === "french", "language persisted");
+      await invoke("accent_open", {});
+      await invoke("accent_close", {});
+      await invoke("accent_open", {});
+      mainSwitch().click();
+      await waitFor(() => mainSwitch().getAttribute("aria-checked") === "false", "Quick Accent disabled");
+      assert(await fails(invoke("accent_open", {}), "unavailable"), "disabled Quick Accent refuses to reopen");
+      assert((await invoke("dashboard_snapshot")).shortcuts.find((s) => s.action === "quick-accent").state === "inactive",
+        "Quick Accent unregisters on disable");
+    }
+  }
+
   await waitFor(() => navButton("Color Picker"), "navigation rendered");
+  if (window.__lduSmokeAccentOnly) {
+    assert(mac, "isolated Quick Accent smoke requires native macOS");
+    await verifyQuickAccent();
+    assert(violations.length === 0, "CSP held in the isolated Quick Accent smoke");
+    await invoke("set_appearance", { appearance: "light" });
+    return;
+  }
   assert(document.documentElement.dataset.platform === expected, "platform presentation selected");
   if (mac) {
     await waitFor(() => document.documentElement.dataset.shell === "native", "page switched to native chrome");
@@ -261,6 +299,8 @@
     assert(mainSwitch().disabled && await fails(invoke("ruler_scope", { active: true }), "unavailable"),
       "unsupported Linux session refuses activation");
   }
+
+  await verifyQuickAccent();
 
   navButton("General").click();
   await waitFor(() => document.querySelector("img.about-mark")?.naturalWidth > 0, "bundled ForgeToys image loaded under CSP");

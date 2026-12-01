@@ -37,6 +37,9 @@ fn main() {
             "ruler_status",
             "ruler_cancel",
             "ruler_copy",
+            "accent_open",
+            "accent_close",
+            "accent_group",
             "set_shortcut",
             "palette_open",
             "take_route",
@@ -66,6 +69,7 @@ fn build_native_shell() {
     println!("cargo:rerun-if-changed=native/Utilities.swift");
     println!("cargo:rerun-if-changed=native/VisionText.swift");
     println!("cargo:rerun-if-changed=native/ScreenRuler.swift");
+    println!("cargo:rerun-if-changed=native/QuickAccent.swift");
     println!("cargo:rerun-if-env-changed=DEVELOPER_DIR");
     println!("cargo:rerun-if-env-changed=TOOLCHAINS");
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
@@ -105,6 +109,7 @@ fn build_native_shell() {
             "native/Utilities.swift",
             "native/VisionText.swift",
             "native/ScreenRuler.swift",
+            "native/QuickAccent.swift",
             "-o",
         ])
         .arg(out.join("libForgeToysShell.a"))
@@ -124,6 +129,7 @@ fn build_native_shell() {
     println!("cargo:rustc-link-lib=static=ForgeToysShell");
     for framework in [
         "AppKit",
+        "Carbon",
         "SwiftUI",
         "WebKit",
         "ScreenCaptureKit",

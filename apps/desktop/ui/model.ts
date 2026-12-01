@@ -8,7 +8,8 @@ export type UtilityId =
   | "quick-preview"
   | "text-extractor"
   | "file-locksmith"
-  | "screen-ruler";
+  | "screen-ruler"
+  | "quick-accent";
 
 export type Capability =
   | "app-catalog"
@@ -16,6 +17,7 @@ export type Capability =
   | "offline-ocr"
   | "file-inspection"
   | "screen-geometry"
+  | "accent-chooser"
   | "clipboard"
   | "idle-inhibit"
   | "manual-color-entry"
@@ -59,6 +61,7 @@ export interface Snapshot {
     shortcuts: Record<ShortcutAction, ShortcutSetting>;
     awake: { minutes: number; keep_display: boolean };
     color_picker: { history_enabled: boolean; history: string[] };
+    quick_accent: AccentGroup;
   };
   storage: StorageStatus;
   settings_writable: boolean;
@@ -79,7 +82,9 @@ export interface Snapshot {
   file_panel: boolean;
 }
 
-export type ShortcutAction = "command-palette" | "color-picker";
+export type AccentGroup = "all" | "czech" | "french" | "german" | "italian" | "nordic" | "polish" | "portuguese" | "romanian" | "spanish" | "turkish";
+
+export type ShortcutAction = "command-palette" | "color-picker" | "quick-accent";
 export type Modifier = "Meta" | "Control" | "Alt" | "Shift";
 export interface HostChord { modifiers: Modifier[]; key: string }
 export type ShortcutSetting = { mode: "default" } | { mode: "off" } | { mode: "custom"; chord: HostChord };
@@ -160,6 +165,9 @@ export interface DesktopBridge {
   rulerStatus(): Promise<RulerStatus | null>;
   rulerCancel(): Promise<void>;
   rulerCopy(): Promise<void>;
+  accentOpen(): Promise<void>;
+  accentClose(): Promise<void>;
+  accentGroup(group: AccentGroup): Promise<Snapshot>;
   setShortcut(action: ShortcutAction, setting: ShortcutSetting): Promise<Snapshot>;
   openPalette(): Promise<void>;
   takeRoute(): Promise<{ route: string; pick: boolean } | null>;
@@ -340,6 +348,7 @@ export const capabilityNames: Record<Capability, string> = {
   "selected-files": "File selection",
   "offline-ocr": "Offline text recognition",
   "file-inspection": "File reference inspection",
+  "accent-chooser": "Native character chooser",
   "screen-geometry": "Display geometry",
   clipboard: "Clipboard",
   "idle-inhibit": "Sleep inhibition",

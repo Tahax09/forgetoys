@@ -67,3 +67,5 @@ Text Extractor draws on the pinned PowerToys PowerOCR test cases for independent
 File Locksmith independently implements selected-file inspection informed by the pinned PowerToys File Locksmith behavior (MIT). It uses the existing locked `libc`, macOS libproc and Linux procfs. Developer tests may compare against the system's `lsof`. [File Locksmith record](docs/utilities/FILE_LOCKSMITH.md)
 
 Screen Ruler implements manual geometry independently using the pinned PowerToys MeasureTool cases (MIT) for test design and the macOS AppKit window and display APIs. It adds no packaged dependency or image model. [Screen Ruler record](docs/utilities/SCREEN_RULER.md)
+
+Quick Accent uses an independently curated Unicode catalog informed by the pinned PowerToys Quick Accent behavior and test cases (MIT). The native chooser uses AppKit, public Carbon APIs and the existing GTK dependency. It adds no third-party dependency, imported upstream code or assets. [Quick Accent record](docs/utilities/QUICK_ACCENT.md)

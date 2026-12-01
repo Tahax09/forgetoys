@@ -45,6 +45,7 @@ const QuickPreviewTool = lazy(() => import("./preview-tool"));
 const TextExtractorTool = lazy(() => import("./ocr-tool"));
 const FileLocksmithTool = lazy(() => import("./locksmith-tool"));
 const ScreenRulerTool = lazy(() => import("./ruler-tool"));
+const QuickAccentTool = lazy(() => import("./accent-tool"));
 
 const tools: Partial<Record<UtilityId, (props: SettingsToolProps) => ReactNode>> = {
   "text-transformations": TextTransformationsTool,
@@ -53,6 +54,7 @@ const tools: Partial<Record<UtilityId, (props: SettingsToolProps) => ReactNode>>
   "command-palette": CommandPaletteTool,
   awake: AwakeTool,
   "color-picker": ColorPickerTool,
+  "quick-accent": (props) => <Suspense fallback={<p role="status">Loading Quick Accent…</p>}><QuickAccentTool {...props} /></Suspense>,
   "screen-ruler": (props) => <Suspense fallback={<p role="status">Loading Screen Ruler…</p>}><ScreenRulerTool {...props} /></Suspense>,
   "file-locksmith": (props) => <Suspense fallback={<p role="status">Loading File Locksmith…</p>}><FileLocksmithTool {...props} /></Suspense>,
   "text-extractor": (props) => <Suspense fallback={<p role="status">Loading Text Extractor…</p>}><TextExtractorTool {...props} /></Suspense>,
@@ -85,6 +87,7 @@ function CapabilityBadge({ snapshot, capability }: { snapshot: Snapshot; capabil
 const gatedUtilities: Partial<Record<UtilityId, Capability>> = {
   "text-extractor": "offline-ocr",
   "screen-ruler": "screen-geometry",
+  "quick-accent": "accent-chooser",
 };
 
 function unavailableCapability(snapshot: Snapshot, id: UtilityId): Capability | undefined {
@@ -218,7 +221,7 @@ export function GeneralPage({ snapshot, heading, busy, setAppearance, setMenuBar
 
 export function DiagnosticsPage({ snapshot, heading, busy, refresh }: PageProps) {
   const capabilities = (Object.keys(capabilityNames) as Capability[]).filter((capability) => (
-    !["offline-ocr", "file-inspection", "screen-geometry"].includes(capability) || snapshot.capabilities.some((status) => status.capability === capability)
+    !["offline-ocr", "file-inspection", "screen-geometry", "accent-chooser"].includes(capability) || snapshot.capabilities.some((status) => status.capability === capability)
   ));
   return (
     <div className="page">

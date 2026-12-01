@@ -25,9 +25,14 @@ pub struct Chord {
 pub enum Action {
     CommandPalette,
     ColorPicker,
+    QuickAccent,
 }
 
-pub const ACTIONS: [Action; 2] = [Action::CommandPalette, Action::ColorPicker];
+pub const ACTIONS: [Action; 3] = [
+    Action::CommandPalette,
+    Action::ColorPicker,
+    Action::QuickAccent,
+];
 
 /// Per-action preference: the platform default, turned off, or a custom chord.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, Eq, PartialEq)]
@@ -99,7 +104,7 @@ pub fn default_chord(action: Action, os: Os) -> Option<Chord> {
     match (action, os) {
         (Action::CommandPalette, Os::MacOs) => Some(Chord::new(&[Meta, Shift], "Space")),
         (Action::CommandPalette, Os::Linux) => Some(Chord::new(&[Alt], "Space")),
-        (Action::ColorPicker, _) => None,
+        (Action::ColorPicker | Action::QuickAccent, _) => None,
     }
 }
 
@@ -155,7 +160,13 @@ pub fn check(
     {
         return Err(ShortcutError::Invalid);
     }
-    if reserved(&chord, os) {
+    if reserved(&chord, os)
+        || (action == Action::QuickAccent
+            && os == Os::MacOs
+            && (!chord.has(Modifier::Meta)
+                || chord.modifiers.len() < 2
+                || (chord.has(Modifier::Control) && chord.has(Modifier::Alt))))
+    {
         return Err(ShortcutError::Reserved);
     }
     if others
@@ -267,6 +278,32 @@ mod tests {
                 && !valid_key("a")
                 && !valid_key("F01")
         );
+    }
+
+    #[test]
+    fn accent_chord_avoids_text_input_voiceover_and_suite_conflicts() {
+        let check_accent = |mods, key| {
+            check(
+                &Chord::new(mods, key),
+                Action::QuickAccent,
+                &[(
+                    Action::CommandPalette,
+                    default_chord(Action::CommandPalette, Os::MacOs),
+                )],
+                Os::MacOs,
+            )
+        };
+        assert_eq!(check_accent(&[Alt], "E"), Err(ShortcutError::Reserved));
+        assert_eq!(check_accent(&[Meta], "1"), Err(ShortcutError::Reserved));
+        assert_eq!(
+            check_accent(&[Meta, Control, Alt], "K"),
+            Err(ShortcutError::Reserved)
+        );
+        assert_eq!(
+            check_accent(&[Meta, Shift], "Space"),
+            Err(ShortcutError::Duplicate)
+        );
+        assert!(check_accent(&[Meta, Shift], "K").is_ok());
     }
 
     #[test]

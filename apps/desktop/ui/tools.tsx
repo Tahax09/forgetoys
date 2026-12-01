@@ -502,7 +502,7 @@ function hostChord(chord: Chord): HostChord {
   return { modifiers: chord.modifiers, key: chord.key === " " ? "Space" : (chord.key ?? "") };
 }
 
-function ShortcutCard({ snapshot, platform, bridge, update, action, header }: SettingsToolProps & { action: ShortcutAction; header: string }) {
+export function ShortcutCard({ snapshot, platform, bridge, update, action, header }: SettingsToolProps & { action: ShortcutAction; header: string }) {
   const target = settingId(action, "shortcut");
   const [opener, setOpener] = useState<HTMLElement>();
   const id = useId();
@@ -513,8 +513,10 @@ function ShortcutCard({ snapshot, platform, bridge, update, action, header }: Se
   const stateText = !available ? capabilityStatus(snapshot, "global-shortcut").detail
     : status?.state === "conflict" ? "The system refused this shortcut; another app may be using it. Choose another."
       : status?.state === "pending" ? "Waiting for the desktop to confirm this shortcut."
-      : status?.state === "active" ? "Works in every app while this utility is on."
-        : setting.mode === "off" ? "Turned off." : "Registered when the utility is on.";
+      : action === "quick-accent" && status?.state === "active" ? "Opens the chooser when secure input is off."
+        : status?.state === "active" ? "Works in every app while this utility is on."
+          : action === "quick-accent" && !chord ? "Optional. Use Command with another modifier and choose an unused shortcut."
+            : setting.mode === "off" ? "Turned off." : "Registered when the utility is on.";
   return (
     <>
       <SettingsCard id={target} icon="keyboard-regular" headerId={id} header={header} description={stateText}>

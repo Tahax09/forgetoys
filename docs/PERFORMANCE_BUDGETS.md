@@ -141,3 +141,18 @@ Reproduce the foreground test by compiling `apps/desktop/src-tauri/native/Screen
 Native Apple M3 Pro on macOS 27.2.1, 2× display. The AppKit verifier measured 8.11 ms for its first key-window activation and 6.05 ms warm p95 across the next 29 activations. Peak verifier RSS was 109.53 MiB across the test, including the fixture window. A separate 10-second interval of active guide drawing at 30 inputs/sec used 2.45% of one core. Set initial reference targets of first activation ≤ 150 ms, warm p95 ≤ 25 ms, active CPU ≤ 8% and peak verifier RSS ≤ 160 MiB for this fixture. The first activation is measured after the fixture app is already in front. Full-app launch, WindowServer/GPU footprint and physical multi-monitor budgets remain open.
 
 Paired host-only idle samples settled for 30 seconds and sampled for 30.1 seconds in each mode. Screen Ruler disabled and enabled but unused both recorded 0.000% of one core, 20.0 MB physical footprint and zero host INET sockets. The provisional incremental budget is 0.10 percentage points of one core and 5 MB physical footprint. The full-suite and five-minute idle gates remain open. Reproduce with `scripts/measure-macos-idle.py target/release/forgetoys --seconds 30 --host-only`, then repeat with `--ruler`.
+
+## Quick Accent
+
+Measure from the native open request to a visible keyed AppKit panel. Measure arrow input from event dispatch to selection update. Use a release verifier with 30 warm opens and 60 arrow events at about 30 events per second. Initial reference targets are p95 ≤ 100 ms for activation and p95 ≤ 16.7 ms for input. Whole-verifier peak RSS includes AppKit and its fixture windows. Full-app active memory and Linux desktop budgets need separate measurement.
+
+The final verifier runs on 1 December 2026 used window-local synthetic events, native layout and a test clipboard on macOS 27.2.1.
+
+| Environment | Activation p95 | Arrow input p95 | Peak verifier RSS |
+| --- | ---: | ---: | ---: |
+| Apple Silicon native ARM64 | 28.78 ms | 0.35 ms | 109.84 MiB |
+| Apple Silicon translated x86-64 (Rosetta) | 74.29 ms | 1.19 ms | 53.40 MiB |
+
+An earlier native run measured 34.09 ms activation p95, 0.47 ms input p95 and 224.56 MiB peak verifier RSS. The verifier RSS captures process-wide allocation and varies across runs. Release qualification still needs an app-level active footprint measurement.
+
+On Apple Silicon, paired headless 30.1-second samples after a 30-second settle measured 20.0 MB host physical footprint and 0.000% of one core both with Quick Accent disabled and with the test shortcut registered. Both samples showed zero host INET sockets. The enabled run used the actual registered Carbon chord and never opened a chooser. Use an incremental idle target of ≤ 0.10 percentage points of one core and ≤ 5 MB. Repeat over the five-minute suite interval for release qualification.

@@ -5,6 +5,7 @@ use crate::{
     AppState, Snapshot, DASHBOARD,
 };
 use forgetoys_core::{
+    accent::Group,
     awake::{AwakeError, Request as AwakeRequest, Status as AwakeStatus},
     calc::CalcError,
     color::{self, Color, Contrast, ContrastError, Format, ParseError},
@@ -49,6 +50,7 @@ pub enum CommandError {
     Ocr(ocr::Error),
     Locksmith(locksmith::Error),
     Ruler(ruler::Error),
+    Accent(crate::accent_work::Error),
 }
 
 pub fn trusted_url(url: &Url) -> bool {
@@ -238,6 +240,7 @@ pub fn set_utility_enabled(
                     }
                     UtilityId::Awake => state.awake.release(),
                     UtilityId::ScreenRuler => state.ruler.leave(&app),
+                    UtilityId::QuickAccent => crate::accent_work::close(),
                     _ => {}
                 }
             }
@@ -305,6 +308,16 @@ pub fn set_menu_bar(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn accent_ipc_accepts_only_language_groups_and_empty_activation() {
+        assert!(input::<AccentGroup>(&InvokeBody::Json(json!({"group":"french"}))).is_ok());
+        assert!(input::<AccentGroup>(&InvokeBody::Json(json!({"group":"custom"}))).is_err());
+        assert!(
+            input::<AccentGroup>(&InvokeBody::Json(json!({"group":"french", "key":"e"}))).is_err()
+        );
+        assert!(input::<Empty>(&InvokeBody::Json(json!({"text":"é"}))).is_err());
+    }
 
     #[test]
     fn rejects_remote_and_non_dashboard_documents() {
@@ -377,6 +390,9 @@ pub fn shell_route(
             }
             if *route != "screen-ruler" {
                 state.ruler.leave(target.app_handle());
+            }
+            if *route != "quick-accent" {
+                crate::accent_work::close();
             }
             if !crate::shell_select(&target, route) {
                 return Err(CommandError::Unsupported);
@@ -1108,6 +1124,66 @@ mod work_tests {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct AccentGroup {
+    group: Group,
+}
+
+#[tauri::command]
+pub fn accent_open(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    let result = call(&window, &state, request.body(), |state, _: Empty| {
+        activate(state, UtilityId::QuickAccent)?;
+        if !window.is_focused().unwrap_or(false) {
+            return Err(CommandError::Unavailable);
+        }
+        crate::accent_work::open(Some(&window), state.loaded.settings.quick_accent, false)
+            .map_err(CommandError::Accent)
+    });
+    #[cfg(feature = "measurement")]
+    if crate::measure::enabled() {
+        println!("ldu accent open {result:?}");
+    }
+    result
+}
+
+#[tauri::command]
+pub fn accent_close(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    call(&window, &state, request.body(), |_, _: Empty| {
+        crate::accent_work::close();
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn accent_group(
+    window: WebviewWindow,
+    state: State<'_, Mutex<AppState>>,
+    request: Request<'_>,
+) -> Result<Snapshot, CommandError> {
+    call(
+        &window,
+        &state,
+        request.body(),
+        |state, input: AccentGroup| {
+            activate(state, UtilityId::QuickAccent)?;
+            let mut settings = state.loaded.settings.clone();
+            settings.quick_accent = input.group;
+            state.persist(settings)?;
+            crate::accent_work::close();
+            Ok(state.snapshot())
+        },
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SetShortcut {
     action: Action,
     setting: forgetoys_core::shortcut::Setting,
@@ -1125,6 +1201,9 @@ pub fn set_shortcut(
         &state,
         request.body(),
         |state, input: SetShortcut| {
+            if input.action == Action::QuickAccent && state.session != crate::Session::MacOs {
+                return Err(CommandError::Unsupported);
+            }
             if let forgetoys_core::shortcut::Setting::Custom(chord) = &input.setting {
                 let others = state.chords();
                 forgetoys_core::shortcut::check(chord, input.action, &others, state.os())
